@@ -1,0 +1,55 @@
+import { useCallback, useState } from 'react';
+import { useLiveQuery } from 'dexie-react-hooks';
+import { getSettings } from '../db/db';
+import { Home } from './Home';
+import { InputScreen } from './InputScreen';
+import { ListScreen } from './ListScreen';
+import { ReportScreen } from './ReportScreen';
+import { Wizard } from './Wizard';
+import { Toast, type ToastState } from './common';
+
+export type Tab = 'home' | 'input' | 'list' | 'report';
+
+const TABS: { id: Tab; label: string; icon: string }[] = [
+  { id: 'home', label: 'ホーム', icon: '🏠' },
+  { id: 'input', label: '入力', icon: '✏️' },
+  { id: 'list', label: '一覧', icon: '📋' },
+  { id: 'report', label: '申告', icon: '📄' },
+];
+
+export default function App() {
+  const settings = useLiveQuery(getSettings);
+  const [tab, setTab] = useState<Tab>('home');
+  const [listOpts, setListOpts] = useState<{ filter?: 'unconfirmed'; month?: string; key: number }>({ key: 0 });
+  const [toast, setToast] = useState<ToastState | null>(null);
+  const clearToast = useCallback(() => setToast(null), []);
+
+  if (!settings) return null;
+  if (!settings.onboarded) return <Wizard settings={settings} />;
+
+  const go = (t: Tab, opts?: { filter?: 'unconfirmed'; month?: string }) => {
+    if (t === 'list') setListOpts({ ...opts, key: Date.now() });
+    setTab(t);
+    window.scrollTo(0, 0);
+  };
+
+  return (
+    <>
+      <main className="app">
+        {tab === 'home' && <Home settings={settings} go={go} />}
+        {tab === 'input' && <InputScreen settings={settings} onToast={setToast} />}
+        {tab === 'list' && <ListScreen key={listOpts.key} settings={settings} onToast={setToast} initialFilter={listOpts.filter} initialMonth={listOpts.month} />}
+        {tab === 'report' && <ReportScreen settings={settings} onToast={setToast} />}
+      </main>
+      <nav className="tabbar" aria-label="メニュー">
+        {TABS.map((t) => (
+          <button key={t.id} className={tab === t.id ? 'on' : ''} aria-current={tab === t.id ? 'page' : undefined} onClick={() => go(t.id)}>
+            <span className="ti" aria-hidden>{t.icon}</span>
+            {t.label}
+          </button>
+        ))}
+      </nav>
+      <Toast toast={toast} onDone={clearToast} />
+    </>
+  );
+}

@@ -1,0 +1,438 @@
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { useLiveQuery } from 'dexie-react-hooks';
+import { db, newId, nowIso, saveEntry, deleteEntry, learnRule, learnedRules, type AppSettings } from '../db/db';
+import { EXPENSE_ACCOUNTS, getAccount } from '../domain/accounts';
+import { suggestAccount } from '../domain/suggest';
+import { expectedAdjustment, splitDifference, adjustmentPeriodFor } from '../domain/invoiceAdjust';
+import { businessAmount } from '../domain/journal';
+import type { Entry, ExpenseEntry, InvoiceEntry, PaymentEntry, PayMethod } from '../domain/types';
+import { AmountInput, Field, Seg, Help, today, yen, type ToastState } from './common';
+import { readReceipt } from '../lib/ocr';
+
+interface FormProps<T extends Entry> {
+  initial?: T;
+  settings: AppSettings;
+  onDone: (toast?: ToastState) => void;
+  autoCapture?: boolean;
+}
+
+const QUICK_ACCOUNTS = ['ryohi', 'tsushin', 'kaigi', 'settai', 'shomohin', 'shosho'];
+
+function deleteButton(initial: Entry | undefined, onDone: (t?: ToastState) => void) {
+  if (!initial) return null;
+  return (
+    <button
+      type="button"
+      className="btn danger"
+      onClick={async () => {
+        const before = await deleteEntry(initial.id);
+        onDone({ text: '削除しました', action: before ? { label: '元に戻す', run: () => saveEntry(before) } : undefined });
+      }}
+    >
+      この記録を削除
+    </button>
+  );
+}
+
+/** 支払った（経費） */
+export function ExpenseForm({ initial, settings, onDone, autoCapture }: FormProps<ExpenseEntry>) {
+  const [amount, setAmount] = useState<number | ''>(initial?.amount ?? '');
+  const [payMethod, setPayMethod] = useState<PayMethod>(initial?.payMethod ?? 'cash');
+  const [vendor, setVendor] = useState(initial?.vendor ?? '');
+  const [memo, setMemo] = useState(initial?.memo ?? '');
+  const [date, setDate] = useState(initial?.date ?? today());
+  const [account, setAccount] = useState<string | null>(initial?.account ?? null);
+  const [accountTouched, setAccountTouched] = useState(!!initial);
+  const [shared, setShared] = useState((initial?.businessRatio ?? 100) < 100);
+  const [ratio, setRatio] = useState(initial?.businessRatio ?? 100);
+  const [showAll, setShowAll] = useState(false);
+  const [receiptId, setReceiptId] = useState(initial?.receiptId);
+  const [ocrProgress, setOcrProgress] = useState<number | null>(null);
+  const [ocrUsed, setOcrUsed] = useState(false);
+  const [ocrError, setOcrError] = useState('');
+  const fileRef = useRef<HTMLInputElement>(null);
+  const learned = useLiveQuery(learnedRules, [], {});
+
+  const suggested = useMemo(() => suggestAccount(`${vendor} ${memo}`, learned), [vendor, memo, learned]);
+
+  // 候補が出たら、まだ選んでいなければ仮選択
+  useEffect(() => {
+    if (!accountTouched && suggested) setAccount(suggested);
+  }, [suggested, accountTouched]);
+
+  // スマホ代の按分を自動で
+  useEffect(() => {
+    if (!initial && account === 'tsushin' && settings.phoneEnabled && !accountTouched) {
+      setShared(true);
+      setRatio(settings.phoneRatio);
+    }
+  }, [account, settings, initial, accountTouched]);
+
+  useEffect(() => {
+    if (autoCapture) fileRef.current?.click();
+  }, [autoCapture]);
+
+  async function onPhoto(file: File) {
+    const id = newId();
+    await db.receipts.put({ id, blob: file });
+    setReceiptId(id);
+    setOcrError('');
+    setOcrProgress(0);
+    try {
+      const r = await readReceipt(file, setOcrProgress);
+      if (r.amount) setAmount(r.amount);
+      if (r.date) setDate(r.date);
+      if (r.vendor) setVendor(r.vendor);
+      setOcrUsed(true);
+      if (!r.amount && !r.date) setOcrError('うまく読み取れませんでした。金額と日付を入力してください（写真は保存されています）');
+    } catch {
+      setOcrError('読み取りに失敗しました。初回は通信が必要です。金額と日付を入力してください（写真は保存されています）');
+    } finally {
+      setOcrProgress(null);
+    }
+  }
+
+  const canSave = amount !== '' && amount > 0 && !!account && !!date;
+  const finalRatio = shared ? ratio : 100;
+
+  async function save() {
+    if (!canSave) return;
+    const now = nowIso();
+    const entry: ExpenseEntry = {
+      id: initial?.id ?? newId(),
+      kind: 'expense',
+      date,
+      amount: amount as number,
+      payMethod,
+      account: account!,
+      vendor: vendor.trim(),
+      memo: memo.trim(),
+      businessRatio: finalRatio,
+      receiptId,
+      // 自動で選ばれた科目・読み取り結果は「未確認」にして後で見直してもらう
+      status: accountTouched && !ocrUsed ? 'confirmed' : 'unconfirmed',
+      createdAt: initial?.createdAt ?? now,
+      updatedAt: now,
+    };
+    await saveEntry(entry);
+    if (entry.vendor && accountTouched) await learnRule(entry.vendor, entry.account);
+    onDone({ text: entry.status === 'confirmed' ? '保存しました' : '保存しました（あとで一覧で確認してください）' });
+  }
+
+  const accountsToShow = showAll ? EXPENSE_ACCOUNTS.map((a) => a.id) : [...new Set([...(suggested ? [suggested] : []), ...(account ? [account] : []), ...QUICK_ACCOUNTS])];
+
+  return (
+    <div>
+      <input ref={fileRef} type="file" accept="image/*" capture="environment" hidden onChange={(e) => e.target.files?.[0] && onPhoto(e.target.files[0])} />
+      <button type="button" className="btn" onClick={() => fileRef.current?.click()} style={{ marginBottom: 16 }}>
+        📷 {receiptId ? 'レシートを撮り直す' : 'レシートを撮って自動入力'}
+      </button>
+      {ocrProgress !== null && (
+        <div className="card">
+          <div className="small">読み取り中…（この端末の中で処理しています）</div>
+          <div className="progress"><div style={{ width: `${Math.round(ocrProgress * 100)}%` }} /></div>
+        </div>
+      )}
+      {ocrError && <div className="card warn small">{ocrError}</div>}
+      {ocrUsed && !ocrError && <div className="card good small">読み取った内容を入れました。合っているか確認してください。</div>}
+
+      <Field label="いくら払った？">
+        <AmountInput value={amount} onChange={setAmount} autoFocus={!autoCapture && !initial} />
+      </Field>
+
+      <Field label="払い方">
+        <Seg value={payMethod} onChange={setPayMethod} options={[{ value: 'cash', label: '現金' }, { value: 'card', label: 'カード' }]} />
+      </Field>
+
+      <Field label="どこで？（お店・相手）">
+        <input type="text" value={vendor} onChange={(e) => setVendor(e.target.value)} placeholder="例：JR東日本、ドトール" />
+      </Field>
+
+      <Field label="何に使った？">
+        <div className="chips">
+          {accountsToShow.map((id) => {
+            const a = getAccount(id);
+            return (
+              <button
+                key={id}
+                type="button"
+                className={`chip ${account === id ? 'on' : ''}`}
+                onClick={() => {
+                  setAccount(id);
+                  setAccountTouched(true);
+                }}
+              >
+                {a.label}
+                {suggested === id && !accountTouched ? '（候補）' : ''}
+                <span className="ex">{a.examples}</span>
+              </button>
+            );
+          })}
+        </div>
+        {!showAll && (
+          <button type="button" className="help" onClick={() => setShowAll(true)}>
+            ほかの項目を見る
+          </button>
+        )}
+        {account && <div className="hint">決算書では「{getAccount(account).name}」になります</div>}
+      </Field>
+
+      <Field label="プライベートと兼用？">
+        <Seg
+          value={shared ? 'y' : 'n'}
+          onChange={(v) => {
+            setShared(v === 'y');
+            if (v === 'y' && ratio === 100) setRatio(50);
+          }}
+          options={[{ value: 'n', label: '副業だけで使った' }, { value: 'y', label: '兼用' }]}
+        />
+      </Field>
+      {shared && (
+        <Field label={`副業で使った割合：${ratio}%`} hint={amount ? `経費になるのは ${yen(businessAmount({ amount: amount as number, businessRatio: ratio }))}` : undefined}>
+          <input type="range" min={10} max={90} step={10} value={ratio} onChange={(e) => setRatio(Number(e.target.value))} style={{ width: '100%', minHeight: 44 }} aria-label="副業で使った割合" />
+        </Field>
+      )}
+
+      <Field label="日付">
+        <input type="date" value={date} onChange={(e) => setDate(e.target.value)} />
+      </Field>
+
+      <Field label="メモ（なくてもOK）">
+        <input type="text" value={memo} onChange={(e) => setMemo(e.target.value)} placeholder="例：〇〇社へ訪問" />
+      </Field>
+
+      <div className="stack">
+        <button type="button" className="btn primary" disabled={!canSave} onClick={save}>
+          保存する
+        </button>
+        {deleteButton(initial, onDone)}
+      </div>
+    </div>
+  );
+}
+
+/** 請求した */
+export function InvoiceForm({ initial, settings, onDone }: FormProps<InvoiceEntry>) {
+  const [amount, setAmount] = useState<number | ''>(initial?.amount ?? '');
+  const [client, setClient] = useState(initial?.client ?? '');
+  const [date, setDate] = useState(initial?.date ?? today());
+  const [memo, setMemo] = useState(initial?.memo ?? '');
+  const [adjTouched, setAdjTouched] = useState(!!initial);
+  const [adjustment, setAdjustment] = useState<number | ''>(initial?.adjustment ?? 0);
+
+  const rate = settings.adjustRateOverride ?? adjustmentPeriodFor(date)?.ratePercent ?? 0;
+  useEffect(() => {
+    if (adjTouched || !settings.useInvoiceAdjust) return;
+    setAdjustment(amount === '' ? 0 : expectedAdjustment(amount, date, settings.adjustRateOverride));
+  }, [amount, date, settings, adjTouched]);
+
+  const canSave = amount !== '' && amount > 0 && !!date;
+
+  async function save() {
+    const now = nowIso();
+    await saveEntry({
+      id: initial?.id ?? newId(),
+      kind: 'invoice',
+      date,
+      amount: amount as number,
+      adjustment: adjustment === '' ? 0 : adjustment,
+      client: client.trim(),
+      memo: memo.trim(),
+      status: 'confirmed',
+      createdAt: initial?.createdAt ?? now,
+      updatedAt: now,
+    });
+    onDone({ text: '請求を記録しました。入金されたら「入金された」から選んでください' });
+  }
+
+  return (
+    <div>
+      <Field label="請求した金額（税込）">
+        <AmountInput value={amount} onChange={setAmount} autoFocus={!initial} />
+      </Field>
+      <Field label="請求先">
+        <input type="text" value={client} onChange={(e) => setClient(e.target.value)} placeholder="例：〇〇株式会社" />
+      </Field>
+      <Field label="請求した日（仕事をした月の末日など）">
+        <input type="date" value={date} onChange={(e) => setDate(e.target.value)} />
+      </Field>
+      {settings.useInvoiceAdjust && (
+        <Field
+          label="差し引かれる金額（インボイス調整）"
+          hint={
+            <>
+              目安は請求額の {rate}%。取引先との取り決めと違えば直してください。
+              <Help label="？ なぜ差し引かれるの？">
+                インボイス未登録の相手と取引すると、取引先は消費税の一部を差し引けません。その分を補うため、取引先との合意で請求額から一定割合を差し引くことがあります。法律で決まった減額ではありません。
+              </Help>
+            </>
+          }
+        >
+          <AmountInput
+            label="差し引かれる金額"
+            value={adjustment}
+            onChange={(v) => {
+              setAdjustment(v);
+              setAdjTouched(true);
+            }}
+          />
+        </Field>
+      )}
+      {amount !== '' && (
+        <div className="card small">
+          売上として記録する金額：<b>{yen((amount as number) - (adjustment === '' ? 0 : adjustment))}</b>
+        </div>
+      )}
+      <Field label="メモ（なくてもOK）">
+        <input type="text" value={memo} onChange={(e) => setMemo(e.target.value)} placeholder="例：11月分 営業代行" />
+      </Field>
+      <div className="stack">
+        <button type="button" className="btn primary" disabled={!canSave} onClick={save}>
+          保存する
+        </button>
+        {deleteButton(initial, onDone)}
+      </div>
+    </div>
+  );
+}
+
+/** 入金された */
+export function PaymentForm({ initial, settings, onDone }: FormProps<PaymentEntry>) {
+  const entries = useLiveQuery(() => db.entries.toArray(), [], [] as Entry[]);
+  const invoices = useMemo(() => entries.filter((e): e is InvoiceEntry => e.kind === 'invoice'), [entries]);
+  const unpaid = useMemo(() => {
+    const paidIds = new Set<string>();
+    for (const e of entries) if (e.kind === 'payment' && e.invoiceId && e.id !== initial?.id) paidIds.add(e.invoiceId);
+    return invoices.filter((e) => !paidIds.has(e.id)).sort((a, b) => (a.date < b.date ? -1 : 1));
+  }, [entries, invoices, initial]);
+
+  const [invoiceId, setInvoiceId] = useState<string | 'none' | ''>(initial ? initial.invoiceId ?? 'none' : '');
+  const [received, setReceived] = useState<number | ''>(initial?.received ?? '');
+  const [billedInput, setBilledInput] = useState<number | ''>(initial?.billed ?? '');
+  const [client, setClient] = useState(initial?.client ?? '');
+  const [date, setDate] = useState(initial?.date ?? today());
+  const [memo, setMemo] = useState(initial?.memo ?? '');
+  const [touched, setTouched] = useState(!!initial);
+  const [adjustment, setAdjustment] = useState<number | ''>(initial?.adjustment ?? 0);
+  const [fee, setFee] = useState<number | ''>(initial?.fee ?? 0);
+
+  const invoice: InvoiceEntry | undefined = invoices.find((i) => i.id === (invoiceId || initial?.invoiceId));
+  const linked = invoiceId !== 'none' && invoiceId !== '' && !!invoice;
+  const billed = linked ? invoice!.amount : billedInput;
+
+  useEffect(() => {
+    if (touched || received === '') return;
+    if (linked) {
+      setAdjustment(invoice!.adjustment);
+      setFee(Math.max(0, invoice!.amount - invoice!.adjustment - received));
+    } else if (billed !== '') {
+      const s = splitDifference(billed, received, date, settings.useInvoiceAdjust, settings.adjustRateOverride);
+      setAdjustment(s.adjustment);
+      setFee(s.fee);
+    }
+  }, [received, billed, linked, invoice, date, settings, touched]);
+
+  const adj = adjustment === '' ? 0 : adjustment;
+  const f = fee === '' ? 0 : fee;
+  const balanced = billed !== '' && received !== '' && (received as number) + adj + f === billed;
+  const canSave = received !== '' && received > 0 && billed !== '' && balanced && invoiceId !== '';
+
+  async function save() {
+    const now = nowIso();
+    await saveEntry({
+      id: initial?.id ?? newId(),
+      kind: 'payment',
+      date,
+      received: received as number,
+      billed: billed as number,
+      adjustment: adj,
+      fee: f,
+      client: (linked ? invoice!.client : client).trim(),
+      invoiceId: linked ? invoice!.id : undefined,
+      memo: memo.trim(),
+      status: 'confirmed',
+      createdAt: initial?.createdAt ?? now,
+      updatedAt: now,
+    });
+    onDone({ text: '入金を記録しました' });
+  }
+
+  return (
+    <div>
+      <Field label="どの請求の入金？">
+        <div className="stack">
+          {unpaid.map((i) => (
+            <button key={i.id} type="button" className={`btn ${invoiceId === i.id ? 'primary' : ''}`} style={{ justifyContent: 'space-between' }} onClick={() => setInvoiceId(i.id)}>
+              <span>{i.client || '請求先未入力'}（{i.date.slice(5).replace('-', '/')}）</span>
+              <span>{yen(i.amount)}</span>
+            </button>
+          ))}
+          {initial?.invoiceId && invoice && !unpaid.includes(invoice) && (
+            <button type="button" className="btn primary" style={{ justifyContent: 'space-between' }}>
+              <span>{invoice.client}（{invoice.date.slice(5).replace('-', '/')}）</span>
+              <span>{yen(invoice.amount)}</span>
+            </button>
+          )}
+          <button type="button" className={`btn ${invoiceId === 'none' ? 'primary' : ''}`} onClick={() => setInvoiceId('none')}>
+            請求を記録していない
+          </button>
+        </div>
+      </Field>
+
+      {invoiceId !== '' && (
+        <>
+          {!linked && (
+            <>
+              <Field label="請求した金額（税込）">
+                <AmountInput label="請求した金額" value={billedInput} onChange={setBilledInput} />
+              </Field>
+              <Field label="入金元">
+                <input type="text" value={client} onChange={(e) => setClient(e.target.value)} placeholder="例：〇〇株式会社" />
+              </Field>
+            </>
+          )}
+          <Field label="実際に振り込まれた金額" hint="通帳やアプリの入金額をそのまま入れてください">
+            <AmountInput label="振り込まれた金額" value={received} onChange={setReceived} autoFocus={!initial} />
+          </Field>
+
+          {billed !== '' && received !== '' && (billed as number) !== received && (
+            <div className="card">
+              <div className="small" style={{ marginBottom: 8 }}>
+                請求額との差 {yen((billed as number) - (received as number))} の内訳
+              </div>
+              {!linked && settings.useInvoiceAdjust && (
+                <Field label="インボイス調整">
+                  <AmountInput label="インボイス調整" value={adjustment} onChange={(v) => { setAdjustment(v); setTouched(true); }} />
+                </Field>
+              )}
+              {linked && invoice!.adjustment > 0 && <div className="kv"><span className="k">インボイス調整（請求時に記録済み）</span><span className="v">{yen(invoice!.adjustment)}</span></div>}
+              <Field label="振込手数料など">
+                <AmountInput label="振込手数料" value={fee} onChange={(v) => { setFee(v); setTouched(true); }} />
+              </Field>
+              {!balanced && <div className="card warn small">内訳の合計が差額と合いません。金額を確認してください。</div>}
+            </div>
+          )}
+
+          <Field label="入金日">
+            <input type="date" value={date} onChange={(e) => setDate(e.target.value)} />
+          </Field>
+          <Field label="メモ（なくてもOK）">
+            <input type="text" value={memo} onChange={(e) => setMemo(e.target.value)} />
+          </Field>
+        </>
+      )}
+      <div className="stack">
+        <button type="button" className="btn primary" disabled={!canSave} onClick={save}>
+          保存する
+        </button>
+        {deleteButton(initial, onDone)}
+      </div>
+    </div>
+  );
+}
+
+export function EntryForm({ entry, settings, onDone }: { entry: Entry; settings: AppSettings; onDone: (t?: ToastState) => void }) {
+  if (entry.kind === 'expense') return <ExpenseForm initial={entry} settings={settings} onDone={onDone} />;
+  if (entry.kind === 'invoice') return <InvoiceForm initial={entry} settings={settings} onDone={onDone} />;
+  return <PaymentForm initial={entry} settings={settings} onDone={onDone} />;
+}
