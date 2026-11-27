@@ -1,4 +1,4 @@
-import { useEffect, useState, type ReactNode } from 'react';
+import { useEffect, useState, type ReactNode, type Ref } from 'react';
 
 export const yen = (n: number) => `${n < 0 ? '−' : ''}¥${Math.abs(Math.round(n)).toLocaleString('ja-JP')}`;
 export const num = (n: number) => Math.round(n).toLocaleString('ja-JP');
@@ -13,6 +13,13 @@ export function jpDate(date: string): string {
   return `${y}年${m}月${d}日`;
 }
 
+/** 'YYYY-MM' を delta か月ずらす */
+export function shiftMonth(month: string, delta: number): string {
+  const [y, m] = month.split('-').map(Number);
+  const t = y * 12 + (m - 1) + delta;
+  return `${Math.floor(t / 12)}-${String((t % 12) + 1).padStart(2, '0')}`;
+}
+
 /** 申告の対象年の初期値：1〜3月は前年、それ以外は今年 */
 export function defaultFilingYear(): number {
   const d = new Date();
@@ -20,9 +27,10 @@ export function defaultFilingYear(): number {
 }
 
 /** 金額入力（数字キーボード、カンマ表示） */
-export function AmountInput({ value, onChange, autoFocus, label = '金額' }: { value: number | ''; onChange: (v: number | '') => void; autoFocus?: boolean; label?: string }) {
+export function AmountInput({ value, onChange, autoFocus, label = '金額', inputRef }: { value: number | ''; onChange: (v: number | '') => void; autoFocus?: boolean; label?: string; inputRef?: Ref<HTMLInputElement> }) {
   return (
     <input
+      ref={inputRef}
       className="amount"
       inputMode="numeric"
       aria-label={label}

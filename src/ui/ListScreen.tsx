@@ -6,13 +6,7 @@ import { businessAmount } from '../domain/journal';
 import type { Entry } from '../domain/types';
 import { useEntries } from './useBooks';
 import { EntryForm } from './forms';
-import { Seg, Sheet, yen, today, type ToastState } from './common';
-
-function shiftMonth(month: string, delta: number): string {
-  const [y, m] = month.split('-').map(Number);
-  const t = y * 12 + (m - 1) + delta;
-  return `${Math.floor(t / 12)}-${String((t % 12) + 1).padStart(2, '0')}`;
-}
+import { Seg, Sheet, shiftMonth, yen, today, type ToastState } from './common';
 
 function describe(e: Entry): { icon: string; title: string; meta: string; amount: string; plus: boolean } {
   if (e.kind === 'expense') {

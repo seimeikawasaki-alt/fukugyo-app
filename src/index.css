@@ -117,7 +117,12 @@ input.amount { font-size: 28px; font-weight: 700; text-align: right; }
 
 .month-nav { display: flex; align-items: center; justify-content: space-between; margin-bottom: 12px; }
 .month-nav button { min-width: 48px; min-height: 48px; border-radius: 12px; border: 1px solid var(--line); background: var(--card); font-size: 20px; }
+.month-nav button:disabled { opacity: .35; }
 .month-nav b { font-size: 19px; }
+
+.bulk-row { display: grid; grid-template-columns: 6.5em 1fr; gap: 10px; }
+.bulk-row input { text-align: right; }
+.del { min-height: 44px; min-width: 56px; border-radius: 10px; border: 1px solid var(--line); background: var(--card); color: var(--danger); font-size: 15px; }
 
 .kv { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 10px 0; border-bottom: 1px solid var(--line); }
 .kv:last-child { border-bottom: 0; }

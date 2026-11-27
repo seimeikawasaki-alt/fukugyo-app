@@ -1,9 +1,10 @@
 import { useState } from 'react';
 import type { AppSettings } from '../db/db';
 import { ExpenseForm, InvoiceForm, PaymentForm } from './forms';
+import { BulkInput } from './BulkInput';
 import type { ToastState } from './common';
 
-type Mode = null | 'expense' | 'receipt' | 'invoice' | 'payment';
+type Mode = null | 'expense' | 'receipt' | 'invoice' | 'payment' | 'bulk';
 
 export function InputScreen({ settings, onToast }: { settings: AppSettings; onToast: (t: ToastState) => void }) {
   const [mode, setMode] = useState<Mode>(null);
@@ -13,7 +14,7 @@ export function InputScreen({ settings, onToast }: { settings: AppSettings; onTo
   };
 
   if (mode) {
-    const titles = { expense: '支払った', receipt: 'レシートから入力', invoice: '請求した', payment: '入金された' };
+    const titles = { expense: '支払った', receipt: 'レシートから入力', invoice: '請求した', payment: '入金された', bulk: 'まとめて入力' };
     return (
       <div>
         <div className="row no-print" style={{ alignItems: 'center', marginBottom: 8 }}>
@@ -23,6 +24,7 @@ export function InputScreen({ settings, onToast }: { settings: AppSettings; onTo
         {(mode === 'expense' || mode === 'receipt') && <ExpenseForm settings={settings} onDone={done} autoCapture={mode === 'receipt'} />}
         {mode === 'invoice' && <InvoiceForm settings={settings} onDone={done} />}
         {mode === 'payment' && <PaymentForm settings={settings} onDone={done} />}
+        {mode === 'bulk' && <BulkInput settings={settings} onToast={onToast} />}
       </div>
     );
   }
@@ -46,6 +48,10 @@ export function InputScreen({ settings, onToast }: { settings: AppSettings; onTo
         <button className="btn" onClick={() => setMode('payment')}>
           <span className="icon">🏦</span>
           <span>入金された<span className="desc">報酬が振り込まれたとき</span></span>
+        </button>
+        <button className="btn" onClick={() => setMode('bulk')}>
+          <span className="icon">📅</span>
+          <span>まとめて入力<span className="desc">過去の分を月ごとに続けて入れる</span></span>
         </button>
       </div>
       <p className="small" style={{ marginTop: 16 }}>紙のレシートは捨てずに7年間保管してください。</p>
