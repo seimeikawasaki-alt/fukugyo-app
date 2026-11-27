@@ -14,11 +14,19 @@ async function downscale(file: Blob): Promise<Blob> {
 
 /**
  * 端末内で文字認識する（画像は外部に送らない）。
- * 初回だけ日本語の認識データ（約数MB）を読み込むため通信が必要。
+ * worker・core・日本語の認識データはアプリに同梱したもの（tesseract/）を使い、外部CDNには接続しない。
+ * 同梱ファイルは初回表示時に sw.js が端末へ保存するので、機内モードでも動く。
  */
 export async function readReceipt(file: Blob, onProgress: (p: number) => void): Promise<ParsedReceipt> {
   const { createWorker } = await import('tesseract.js');
+  const base = new URL('tesseract/', document.baseURI).href;
   const worker = await createWorker('jpn', 1, {
+    workerPath: `${base}worker.min.js`,
+    corePath: base,
+    langPath: base,
+    workerBlobURL: false,
+    // 認識データは sw.js のキャッシュから読むので、IndexedDB への二重保存はしない
+    cacheMethod: 'none',
     logger: (m: { status: string; progress: number }) => {
       if (m.status === 'recognizing text') onProgress(m.progress);
     },
