@@ -27,10 +27,13 @@ npm run build    # dist/ に公開用ファイルを作成
 （ホーム画面への追加・オフライン動作・カメラは https で公開したときに使えます）。
 
 ## 無料で公開する（GitHub Pages）
-1. GitHub に新しいリポジトリを作り、このフォルダを push する
-2. `npm run build` で作った `dist/` の中身を `gh-pages` ブランチに置く（または GitHub Actions で自動化）
-3. リポジトリの Settings → Pages で `gh-pages` ブランチを公開する
+`.github/workflows/deploy.yml` を用意済みです。
+1. GitHub に新しいリポジトリを作り、このフォルダを main ブランチに push する
+2. リポジトリの Settings → Pages → Source で「GitHub Actions」を選ぶ
+3. 以後は push するたびに テスト → ビルド → 公開 が自動で行われる
 4. 表示された URL を友達に送り、Safari で開いて「ホーム画面に追加」してもらう
+
+Claude Code での続きの進め方は [HANDOFF.md](HANDOFF.md) を参照。
 
 ## まだ確認できていないこと
 - レシート読み取り：初回に日本語の認識データ（数MB）をCDNから読み込みます。実機（iPhone）での精度と速度は未検証です
