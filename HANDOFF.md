@@ -5,6 +5,13 @@
 - 設計：docs/design.md ／ ルール：CLAUDE.md ／ 要件定義書：https://claude.ai/artifact/4moTqz7Lq5pAeHPzo5Zs8t
 - GitHub Pages 自動公開の設定：.github/workflows/deploy.yml（main に push すると テスト→ビルド→公開）
 
+## 2026-11-27 Claude Code での作業結果
+- 公開URL：https://seimeikawasaki-alt.github.io/fukugyo-app/ （リポジトリ：https://github.com/seimeikawasaki-alt/fukugyo-app 、main に push で自動公開）
+- 課題1〜4は実装済み（`npm test` 37件成功）。いずれも iPhone 実機での確認は未実施
+  - OCR データは `vite-plugin-offline.ts` がビルド時に `dist/tesseract/` へ同梱し、`sw.js` が初回表示時に一式を端末へ保存する
+  - まとめて入力：入力タブ →「まとめて入力」（`src/ui/BulkInput.tsx`、計算は `src/domain/bulk.ts`）
+  - 前年比較：ホーム下部（計算は `src/domain/compare.ts`）
+
 ## 始め方
 ```bash
 cd ~/Desktop/ポートフォリオ作成/07_税務管理/fukugyo-app
