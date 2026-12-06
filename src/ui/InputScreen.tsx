@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import type { AppSettings } from '../db/db';
 import { ExpenseForm, InvoiceForm, PaymentForm } from './forms';
 import { BulkInput } from './BulkInput';
@@ -8,8 +8,13 @@ type Mode = null | 'expense' | 'receipt' | 'invoice' | 'payment' | 'bulk';
 
 export function InputScreen({ settings, onToast }: { settings: AppSettings; onToast: (t: ToastState) => void }) {
   const [mode, setMode] = useState<Mode>(null);
+  const [photo, setPhoto] = useState<File | null>(null);
+  // iPhone の Safari は、ボタンを押したその場で開かないとカメラを起動しない。
+  // そのため入力画面に移る前に、このボタンからカメラを開き、撮った写真を入力画面に渡す
+  const cameraRef = useRef<HTMLInputElement>(null);
   const done = (t?: ToastState) => {
     setMode(null);
+    setPhoto(null);
     if (t) onToast(t);
   };
 
@@ -18,10 +23,10 @@ export function InputScreen({ settings, onToast }: { settings: AppSettings; onTo
     return (
       <div>
         <div className="row no-print" style={{ alignItems: 'center', marginBottom: 8 }}>
-          <button className="btn small-btn" style={{ flex: 'none' }} onClick={() => setMode(null)}>‹ 戻る</button>
+          <button className="btn small-btn" style={{ flex: 'none' }} onClick={() => done()}>‹ 戻る</button>
           <h1 style={{ margin: 0 }}>{titles[mode]}</h1>
         </div>
-        {(mode === 'expense' || mode === 'receipt') && <ExpenseForm settings={settings} onDone={done} autoCapture={mode === 'receipt'} />}
+        {(mode === 'expense' || mode === 'receipt') && <ExpenseForm settings={settings} onDone={done} initialPhoto={mode === 'receipt' ? photo ?? undefined : undefined} />}
         {mode === 'invoice' && <InvoiceForm settings={settings} onDone={done} />}
         {mode === 'payment' && <PaymentForm settings={settings} onDone={done} />}
         {mode === 'bulk' && <BulkInput settings={settings} onToast={onToast} />}
@@ -32,8 +37,22 @@ export function InputScreen({ settings, onToast }: { settings: AppSettings; onTo
   return (
     <div>
       <h1>入力</h1>
+      <input
+        ref={cameraRef}
+        type="file"
+        accept="image/*"
+        capture="environment"
+        hidden
+        onChange={(e) => {
+          const f = e.target.files?.[0];
+          e.target.value = '';
+          if (!f) return;
+          setPhoto(f);
+          setMode('receipt');
+        }}
+      />
       <div className="big-choice">
-        <button className="btn" onClick={() => setMode('receipt')}>
+        <button className="btn" onClick={() => cameraRef.current?.click()}>
           <span className="icon">📷</span>
           <span>レシートを撮る<span className="desc">金額と日付を自動で読み取ります</span></span>
         </button>

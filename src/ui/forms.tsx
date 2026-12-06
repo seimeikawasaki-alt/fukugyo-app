@@ -13,7 +13,8 @@ interface FormProps<T extends Entry> {
   initial?: T;
   settings: AppSettings;
   onDone: (toast?: ToastState) => void;
-  autoCapture?: boolean;
+  /** 入力画面に来る前に撮ったレシートの写真（あれば開いた直後に読み取る） */
+  initialPhoto?: File;
 }
 
 const QUICK_ACCOUNTS = ['ryohi', 'tsushin', 'kaigi', 'settai', 'shomohin', 'shosho'];
@@ -35,7 +36,7 @@ function deleteButton(initial: Entry | undefined, onDone: (t?: ToastState) => vo
 }
 
 /** 支払った（経費） */
-export function ExpenseForm({ initial, settings, onDone, autoCapture }: FormProps<ExpenseEntry>) {
+export function ExpenseForm({ initial, settings, onDone, initialPhoto }: FormProps<ExpenseEntry>) {
   const [amount, setAmount] = useState<number | ''>(initial?.amount ?? '');
   const [payMethod, setPayMethod] = useState<PayMethod>(initial?.payMethod ?? 'cash');
   const [vendor, setVendor] = useState(initial?.vendor ?? '');
@@ -68,16 +69,26 @@ export function ExpenseForm({ initial, settings, onDone, autoCapture }: FormProp
     }
   }, [account, settings, initial, accountTouched]);
 
+  const startedPhoto = useRef<File | null>(null);
   useEffect(() => {
-    if (autoCapture) fileRef.current?.click();
-  }, [autoCapture]);
+    if (initialPhoto && startedPhoto.current !== initialPhoto) {
+      startedPhoto.current = initialPhoto;
+      void onPhoto(initialPhoto);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [initialPhoto]);
 
   async function onPhoto(file: File) {
-    const id = newId();
-    await db.receipts.put({ id, blob: file });
-    setReceiptId(id);
     setOcrError('');
     setOcrProgress(0);
+    // 写真の保存に失敗しても、読み取りは続ける
+    try {
+      const id = newId();
+      await db.receipts.put({ id, blob: file });
+      setReceiptId(id);
+    } catch (e) {
+      console.error('レシート写真の保存に失敗', e);
+    }
     try {
       const r = await readReceipt(file, setOcrProgress);
       if (r.amount) setAmount(r.amount);
@@ -85,8 +96,9 @@ export function ExpenseForm({ initial, settings, onDone, autoCapture }: FormProp
       if (r.vendor) setVendor(r.vendor);
       setOcrUsed(true);
       if (!r.amount && !r.date) setOcrError('うまく読み取れませんでした。金額と日付を入力してください（写真は保存されています）');
-    } catch {
-      setOcrError('読み取りに失敗しました。初回は通信が必要です。金額と日付を入力してください（写真は保存されています）');
+    } catch (e) {
+      console.error('レシート読み取りに失敗', e);
+      setOcrError(`読み取りに失敗しました。初回は通信が必要です。金額と日付を入力してください。（詳細：${e instanceof Error ? e.message : String(e)}）`);
     } finally {
       setOcrProgress(null);
     }
@@ -137,7 +149,7 @@ export function ExpenseForm({ initial, settings, onDone, autoCapture }: FormProp
       {ocrUsed && !ocrError && <div className="card good small">読み取った内容を入れました。合っているか確認してください。</div>}
 
       <Field label="いくら払った？">
-        <AmountInput value={amount} onChange={setAmount} autoFocus={!autoCapture && !initial} />
+        <AmountInput value={amount} onChange={setAmount} autoFocus={!initialPhoto && !initial} />
       </Field>
 
       <Field label="払い方">
