@@ -8,6 +8,7 @@ import { useBooks } from './useBooks';
 import { Seg, Help, num, jpDate, copyText, defaultFilingYear, type ToastState } from './common';
 import { exportBackup, importBackup, saveFile, WrongPasswordError } from '../lib/backup';
 import { SettingsPanel } from './SettingsPanel';
+import { CalendarPanel } from './CalendarPanel';
 
 type View = 'guide' | 'books' | 'backup';
 
@@ -138,6 +139,7 @@ export function ReportScreen({ settings, onToast }: { settings: AppSettings; onT
       {view === 'backup' && (
         <div>
           <BackupPanel settings={settings} onToast={onToast} />
+          <CalendarPanel settings={settings} onToast={onToast} />
           <SettingsPanel settings={settings} onToast={onToast} />
         </div>
       )}
