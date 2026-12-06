@@ -1,15 +1,45 @@
 import { parseReceipt, type ParsedReceipt } from '../domain/receiptParse';
 
-/** 画像を縮小して OCR を速くする（長辺 1600px） */
-async function downscale(file: Blob): Promise<Blob> {
+/** 長辺の上限。レシートの小さな文字が潰れないよう大きめにする（大きすぎると iPhone でメモリが足りなくなる） */
+const MAX_EDGE = 2400;
+
+/**
+ * 読み取りやすい画像にする：縮小 → 白黒 → 明るさの幅を広げる（薄い印字・暗い写真の補正）
+ * 二値化（白か黒かに分ける）は認識側で行うので、ここではしない。
+ */
+async function prepare(file: Blob): Promise<Blob> {
   const bmp = await createImageBitmap(file);
-  const scale = Math.min(1, 1600 / Math.max(bmp.width, bmp.height));
-  if (scale === 1) return file;
+  const scale = Math.min(1, MAX_EDGE / Math.max(bmp.width, bmp.height));
   const canvas = document.createElement('canvas');
   canvas.width = Math.round(bmp.width * scale);
   canvas.height = Math.round(bmp.height * scale);
-  canvas.getContext('2d')!.drawImage(bmp, 0, 0, canvas.width, canvas.height);
-  return new Promise((res) => canvas.toBlob((b) => res(b ?? file), 'image/jpeg', 0.85));
+  const ctx = canvas.getContext('2d', { willReadFrequently: true })!;
+  ctx.drawImage(bmp, 0, 0, canvas.width, canvas.height);
+  bmp.close();
+  const img = ctx.getImageData(0, 0, canvas.width, canvas.height);
+  const px = img.data;
+  const gray = new Uint8ClampedArray(px.length / 4);
+  const hist = new Uint32Array(256);
+  for (let i = 0, j = 0; i < px.length; i += 4, j++) {
+    const g = (px[i] * 299 + px[i + 1] * 587 + px[i + 2] * 114) / 1000;
+    gray[j] = g;
+    hist[gray[j]]++;
+  }
+  // 暗いほう・明るいほうの端 1% を除いた範囲を 0〜255 に広げる
+  const cut = gray.length * 0.01;
+  let lo = 0;
+  let hi = 255;
+  let acc = hist[lo];
+  while (lo < 255 && acc < cut) acc += hist[++lo];
+  acc = hist[hi];
+  while (hi > 0 && acc < cut) acc += hist[--hi];
+  const range = Math.max(1, hi - lo);
+  for (let i = 0, j = 0; i < px.length; i += 4, j++) {
+    const v = ((gray[j] - lo) * 255) / range;
+    px[i] = px[i + 1] = px[i + 2] = v;
+  }
+  ctx.putImageData(img, 0, 0);
+  return new Promise((res) => canvas.toBlob((b) => res(b ?? file), 'image/jpeg', 0.92));
 }
 
 /**
@@ -32,7 +62,7 @@ export async function readReceipt(file: Blob, onProgress: (p: number) => void): 
     },
   });
   try {
-    const img = await downscale(file);
+    const img = await prepare(file);
     const { data } = await worker.recognize(img);
     return parseReceipt(data.text, new Date().getFullYear());
   } finally {

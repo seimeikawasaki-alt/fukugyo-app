@@ -51,6 +51,8 @@ export function ExpenseForm({ initial, settings, onDone, initialPhoto }: FormPro
   const [ocrProgress, setOcrProgress] = useState<number | null>(null);
   const [ocrUsed, setOcrUsed] = useState(false);
   const [ocrError, setOcrError] = useState('');
+  const [vendorChoices, setVendorChoices] = useState<string[]>([]);
+  const [ocrText, setOcrText] = useState('');
   const fileRef = useRef<HTMLInputElement>(null);
   const learned = useLiveQuery(learnedRules, [], {});
 
@@ -94,6 +96,8 @@ export function ExpenseForm({ initial, settings, onDone, initialPhoto }: FormPro
       if (r.amount) setAmount(r.amount);
       if (r.date) setDate(r.date);
       if (r.vendor) setVendor(r.vendor);
+      setVendorChoices(r.vendorCandidates);
+      setOcrText(r.text);
       setOcrUsed(true);
       if (!r.amount && !r.date) setOcrError('うまく読み取れませんでした。金額と日付を入力してください（写真は保存されています）');
     } catch (e) {
@@ -158,6 +162,18 @@ export function ExpenseForm({ initial, settings, onDone, initialPhoto }: FormPro
 
       <Field label="どこで？（お店・相手）">
         <input type="text" value={vendor} onChange={(e) => setVendor(e.target.value)} placeholder="例：JR東日本、ドトール" />
+        {vendorChoices.length > 1 && (
+          <div className="chips" style={{ marginTop: 8 }} aria-label="読み取った店名の候補">
+            {vendorChoices.map((v) => (
+              <button type="button" key={v} className={`chip ${v === vendor ? 'on' : ''}`} onClick={() => setVendor(v)}>{v}</button>
+            ))}
+          </div>
+        )}
+        {ocrText && (
+          <Help label="？ 読み取った文字を見る">
+            <span style={{ whiteSpace: 'pre-wrap' }}>{ocrText}</span>
+          </Help>
+        )}
       </Field>
 
       <Field label="何に使った？">

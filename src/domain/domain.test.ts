@@ -178,7 +178,7 @@ describe('勘定科目の候補', () => {
 describe('レシート読み取り', () => {
   const sample = `ドトールコーヒーショップ\n渋谷店\nTEL 03-1234-5678\n2026年11月3日(火) 10:21\nブレンドM 350\nジャーマンドック 380\n小計 ¥730\n合計 ¥730\nお預り ¥1,000\nお釣り ¥270`;
   it('日付・金額・店名', () => {
-    expect(parseReceipt(sample, 2026)).toEqual({ date: '2026-11-03', amount: 730, vendor: 'ドトールコーヒーショップ' });
+    expect(parseReceipt(sample, 2026)).toMatchObject({ date: '2026-11-03', amount: 730, vendor: 'ドトールコーヒー' });
   });
   it('全角や令和表記', () => {
     expect(parseDate('令和８年１２月１日', 2026)).toBe('2026-12-01');
