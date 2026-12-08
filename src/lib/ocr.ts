@@ -1,4 +1,4 @@
-import { parseReceipt, type ParsedReceipt } from '../domain/receiptParse';
+import { parseReceipt, type OcrLine, type ParsedReceipt } from '../domain/receiptParse';
 
 /** 長辺の上限。レシートの小さな文字が潰れないよう大きめにする（大きすぎると iPhone でメモリが足りなくなる） */
 const MAX_EDGE = 2400;
@@ -63,8 +63,18 @@ export async function readReceipt(file: Blob, onProgress: (p: number) => void): 
   });
   try {
     const img = await prepare(file);
-    const { data } = await worker.recognize(img);
-    return parseReceipt(data.text, new Date().getFullYear());
+    // blocks：行ごとの位置と大きさも受け取る（大きな文字を店名・合計金額の手がかりにする）
+    const { data } = await worker.recognize(img, {}, { text: true, blocks: true });
+    const lines: OcrLine[] = (data.blocks ?? []).flatMap((b) =>
+      b.paragraphs.flatMap((p) =>
+        p.lines.map((l) => ({
+          text: l.text.trim(),
+          height: l.rowAttributes?.rowHeight || l.bbox.y1 - l.bbox.y0,
+          confidence: l.confidence,
+        })),
+      ),
+    );
+    return parseReceipt(data.text, new Date().getFullYear(), lines);
   } finally {
     await worker.terminate();
   }

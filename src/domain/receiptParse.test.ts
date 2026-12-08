@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { findKnownStore, normalizeOcrText, parseReceipt, vendorCandidates } from './receiptParse';
+import { amountFromLines, findKnownStore, fixDigits, normalizeOcrText, parseAmount, parseReceipt, vendorCandidates, vendorFromLines } from './receiptParse';
 
 describe('レシートの店名', () => {
   it('1文字ずつ入る空白を取る（金額の区切りの空白も）', () => {
@@ -42,5 +42,50 @@ describe('レシートの店名', () => {
     expect(r.vendorCandidates.length).toBeLessThanOrEqual(3);
     expect(r.text).toContain('セブン-イレブン');
     expect(r.amount).toBe(1000);
+  });
+});
+
+describe('文字の大きさを使った推定', () => {
+  const L = (text: string, height = 20, confidence?: number) => ({ text, height, confidence });
+
+  it('領収書：宛名（様）は使わず、「金額」の後の大きな文字を店名にする', () => {
+    const lines = [L('領収書', 40), L('山田太郎 様', 26), L('金額 ¥12,345-', 34), L('但し お品代として', 20), L('上記正に領収いたしました', 18), L('有限会社 みどり商店', 36), L('東京都中野区中野1-2-3', 18), L('TEL 03-1234-5678', 18)];
+    const r = parseReceipt(lines.map((l) => l.text).join('\n'), 2026, lines);
+    expect(r.vendor).toBe('有限会社みどり商店');
+    expect(r.vendorCandidates).not.toContain('山田太郎 様');
+    expect(r.vendorCandidates.some((v) => v.includes('但し'))).toBe(false);
+    expect(r.amount).toBe(12345);
+  });
+
+  it('大きな文字の行を店名の候補の上位にする', () => {
+    const lines = [L('ご来店ありがとうございます', 18), L('お好み焼き さくら', 44), L('本日のおすすめ', 20), L('合計 ¥2,400', 24)];
+    expect(vendorFromLines(lines)[0]).toBe('お好み焼きさくら');
+  });
+
+  it('認識の確からしさが低い行は下げる', () => {
+    const lines = [L('ア゙ヲヰ', 40, 20), L('cafe ことり', 30, 90), L('合計 ¥500', 20)];
+    expect(vendorFromLines(lines)[0]).toBe('cafe ことり');
+  });
+
+  it('「合計」だけの行なら次の行の金額を使う', () => {
+    const lines = [L('コーヒー 480'), L('ケーキ 520'), L('小計 ¥1,000'), L('合計'), L('¥1,080', 36), L('お預り ¥2,000'), L('お釣り ¥920')];
+    expect(amountFromLines(lines)).toBe(1080);
+  });
+
+  it('言葉がなくても、¥付きの大きな数字を合計にする', () => {
+    const lines = [L('ブレンド 480'), L('¥ 1,280-', 40), L('2026年11月3日 12:00'), L('TEL 03-1234-5678')];
+    expect(amountFromLines(lines)).toBe(1280);
+  });
+
+  it('(税込) や 円 が付いていても読む・日付や電話番号は金額にしない', () => {
+    expect(parseAmount('合計 ¥1,280(税込)')).toBe(1280);
+    expect(parseAmount('お買上計 3,300円')).toBe(3300);
+    expect(parseAmount('2026年11月3日\nTEL 03-1234-5678\n商品 500')).toBeUndefined();
+  });
+
+  it('数字の読み間違い（O→0、l→1）を直す', () => {
+    expect(fixDigits('合計 ¥1,O8O')).toBe('合計 ¥1,080');
+    expect(fixDigits('合計 ¥l,280')).toBe('合計 ¥1,280');
+    expect(parseAmount('合計 ¥2,5OO')).toBe(2500);
   });
 });
