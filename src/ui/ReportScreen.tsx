@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { saveSettings, type AppSettings } from '../db/db';
 import { getAccount } from '../domain/accounts';
-import { ledger, usedAccounts } from '../domain/reports';
+import { ledger, usedAccounts, withholdingByPayer } from '../domain/reports';
 import { journalCsv } from '../domain/csv';
 import { getYearConfig, isYearConfigured } from '../domain/taxConfig';
 import { useBooks } from './useBooks';
@@ -33,6 +33,7 @@ export function ReportScreen({ settings, onToast }: { settings: AppSettings; onT
   const b = useBooks(year, settings);
   const cfg = getYearConfig(year);
   const blue = b.kind.kind === 'blue';
+  const wh = withholdingByPayer(b.entries, year);
   const copy = async (t: string) => onToast({ text: (await copyText(t)) ? `${t} をコピーしました` : 'コピーできませんでした' });
 
   return (
@@ -88,6 +89,29 @@ export function ReportScreen({ settings, onToast }: { settings: AppSettings; onT
               控除額は{settings.filingMethod === 'etax' ? 'e-Taxで提出（最大65万円）' : settings.filingMethod === 'paper' ? '紙で提出（最大55万円）' : '提出方法が未定のため、紙で提出（最大55万円）'}として計算しています。
               <Help>e-Tax（マイナンバーカード方式またはID・パスワード方式）で提出すると最大65万円、紙で提出すると最大55万円です。「保存・設定」で提出方法を変えられます。</Help>
             </div>
+          )}
+
+          <h2>確定申告書（第一表・第二表）</h2>
+          <p className="small">決算書を作った後、確定申告書の画面で次の欄に入れます。作成コーナーでは決算書の金額が自動で入ることもあるので、合っているか確認してください。</p>
+          <div className="card">
+            <Row k="収入金額等：事業（営業等）" v={b.pl.sales} onCopy={copy} />
+            <Row k="所得金額等：事業（営業等）" v={blue ? b.taxableIncome : b.pl.income} onCopy={copy} />
+            {wh.total > 0 && <Row k="源泉徴収税額（合計）" v={wh.total} onCopy={copy} />}
+          </div>
+          {wh.total > 0 ? (
+            <>
+              <h3>所得の内訳（源泉徴収された報酬）</h3>
+              <p className="small">取引先ごとに入れます。所得の種類は「事業（営業等）」、種目は「報酬」などです。取引先から届く支払調書があれば、金額が合っているか見比べてください。</p>
+              {wh.payers.map((p) => (
+                <div className="card" key={p.client}>
+                  <b>{p.client}</b>
+                  <Row k="収入金額" v={p.paid} onCopy={copy} />
+                  <Row k="源泉徴収税額" v={p.withheld} onCopy={copy} />
+                </div>
+              ))}
+            </>
+          ) : (
+            <p className="small">報酬から源泉徴収された記録はありません。差し引かれた入金がある場合は、「入金された」で源泉徴収された税金を入れてください。</p>
           )}
 
           <h3>月別の売上</h3>

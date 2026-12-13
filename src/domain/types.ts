@@ -44,6 +44,8 @@ export interface PaymentEntry extends EntryBase {
   adjustment: number;
   /** 差し引かれた振込手数料 */
   fee: number;
+  /** 取引先に差し引かれた源泉徴収税（所得税の前払い。確定申告で精算する）。古いデータには無い */
+  withholding?: number;
   client: string;
   invoiceId?: string;
 }

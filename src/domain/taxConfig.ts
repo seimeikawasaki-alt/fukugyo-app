@@ -25,6 +25,16 @@ export const INVOICE_ADJUSTMENT_PERIODS: AdjustmentPeriod[] = [
   { from: '2031-10-01', ratePercent: 9.09, deductiblePercent: 0 },
 ];
 
+/**
+ * 報酬・料金の源泉徴収税率（復興特別所得税を含む。2037年分まで）。
+ * 1回の支払いが100万円以下の部分は 10.21%、超える部分は 20.42%。
+ */
+export const WITHHOLDING = {
+  ratePercent: 10.21,
+  threshold: 1_000_000,
+  overRatePercent: 20.42,
+};
+
 export interface YearConfig {
   year: number;
   /** 確定申告の期間 */

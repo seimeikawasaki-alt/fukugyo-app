@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { toJournals, isBalanced, businessAmount } from './journal';
-import { profitLoss, balanceSheet, yearJournals, monthly, ledger, openingCapital } from './reports';
-import { expectedAdjustment, splitDifference, adjustmentPeriodFor } from './invoiceAdjust';
+import { toJournals, toJournal, isBalanced, businessAmount } from './journal';
+import { profitLoss, balanceSheet, yearJournals, monthly, ledger, openingCapital, withholdingByPayer } from './reports';
+import { expectedAdjustment, splitDifference, adjustmentPeriodFor, withholdingTax, detectWithholding } from './invoiceAdjust';
 import { judgeReturnKind, blueDeduction, firstBlueYear, addMonths, rollWeekend } from './blueReturn';
 import { suggestAccount, vendorKey } from './suggest';
 import { parseReceipt, parseAmount, parseDate } from './receiptParse';
@@ -125,9 +125,9 @@ describe('インボイス調整', () => {
     expect(expectedAdjustment(110000, '2026-10-15', 2.73)).toBe(3003);
   });
   it('差額を値引きと手数料に分ける', () => {
-    expect(splitDifference(88000, 85158, '2026-11-25', true)).toEqual({ adjustment: 2402, fee: 440 });
-    expect(splitDifference(88000, 87560, '2026-11-25', false)).toEqual({ adjustment: 0, fee: 440 });
-    expect(splitDifference(88000, 88000, '2026-11-25', true)).toEqual({ adjustment: 0, fee: 0 });
+    expect(splitDifference(88000, 85158, '2026-11-25', true)).toEqual({ adjustment: 2402, fee: 440, withholding: 0 });
+    expect(splitDifference(88000, 87560, '2026-11-25', false)).toEqual({ adjustment: 0, fee: 440, withholding: 0 });
+    expect(splitDifference(88000, 88000, '2026-11-25', true)).toEqual({ adjustment: 0, fee: 0, withholding: 0 });
   });
 });
 
@@ -183,5 +183,44 @@ describe('レシート読み取り', () => {
   it('全角や令和表記', () => {
     expect(parseDate('令和８年１２月１日', 2026)).toBe('2026-12-01');
     expect(parseAmount('合計　￥１２，３４０')).toBe(12340);
+  });
+});
+
+describe('源泉徴収', () => {
+  it('税額：100万円以下は10.21%、超える部分は20.42%（円未満切り捨て）', () => {
+    expect(withholdingTax(100000)).toBe(10210);
+    expect(withholdingTax(55555)).toBe(5672);
+    expect(withholdingTax(1_500_000)).toBe(102100 + 102100);
+  });
+
+  it('差額が源泉徴収税（＋振込手数料）なら分けて入れる', () => {
+    // 10万円の請求、源泉 10,210円 を引かれて 89,790円 入金
+    expect(splitDifference(100000, 89790, '2026-11-25', false)).toEqual({ adjustment: 0, fee: 0, withholding: 10210 });
+    // さらに振込手数料 440円
+    expect(splitDifference(100000, 89350, '2026-11-25', false)).toEqual({ adjustment: 0, fee: 440, withholding: 10210 });
+    // 請求書で消費税を分けて書いた場合（税抜 10万円 → 源泉 10,210円）
+    expect(splitDifference(110000, 99790, '2026-11-25', false)).toEqual({ adjustment: 0, fee: 0, withholding: 10210 });
+  });
+
+  it('振込手数料だけの差額は源泉徴収にしない', () => {
+    expect(splitDifference(3000, 2670, '2026-11-25', false)).toEqual({ adjustment: 0, fee: 330, withholding: 0 });
+    expect(detectWithholding(100000, 5000)).toBe(0);
+  });
+
+  it('源泉徴収税は経費にせず、売上は請求額のまま', () => {
+    const inv: InvoiceEntry = { ...base, id: 'i1', kind: 'invoice', date: '2026-10-31', amount: 100000, adjustment: 0, client: 'B社' };
+    const pay: PaymentEntry = { ...base, id: 'p1', kind: 'payment', date: '2026-11-30', billed: 100000, received: 89350, adjustment: 0, fee: 440, withholding: 10210, client: 'B社', invoiceId: 'i1' };
+    const pl = profitLoss(toJournals([inv, pay]));
+    expect(pl.sales).toBe(100000);
+    expect(pl.totalExpenses).toBe(440);
+    const j = toJournal(pay)!;
+    expect(j.debit.reduce((s, l) => s + l.amount, 0)).toBe(j.credit.reduce((s, l) => s + l.amount, 0));
+  });
+
+  it('確定申告書の「所得の内訳」用に取引先ごとにまとめる', () => {
+    const p = (id: string, date: string, client: string, billed: number, withholding: number): PaymentEntry => ({ ...base, id, kind: 'payment', date, billed, received: billed - withholding, adjustment: 0, fee: 0, withholding, client });
+    const r = withholdingByPayer([p('a', '2026-03-31', 'B社', 100000, 10210), p('b', '2026-04-30', 'B社', 50000, 5105), p('c', '2026-05-31', 'C社', 30000, 0), p('d', '2025-12-31', 'B社', 10000, 1021)], 2026);
+    expect(r.payers).toEqual([{ client: 'B社', paid: 150000, withheld: 15315 }]);
+    expect(r.total).toBe(15315);
   });
 });

@@ -42,8 +42,9 @@ export function toJournal(e: Entry): JournalEntry | null {
           entryId: e.id,
           date: e.date,
           memo: [e.client, e.memo, '入金'].filter(Boolean).join(' '),
+          // 源泉徴収税は所得税の前払い（事業の経費ではない）ので、入金額と同じく事業主貸にする
           debit: nonZero([
-            { account: 'nushikashi', amount: e.received },
+            { account: 'nushikashi', amount: e.received + (e.withholding ?? 0) },
             { account: 'tesuryo', amount: e.fee },
           ]),
           credit: [{ account: 'urikake', amount: e.billed - e.adjustment }],
@@ -54,7 +55,7 @@ export function toJournal(e: Entry): JournalEntry | null {
         date: e.date,
         memo: [e.client, e.memo, '入金'].filter(Boolean).join(' '),
         debit: nonZero([
-          { account: 'nushikashi', amount: e.received },
+          { account: 'nushikashi', amount: e.received + (e.withholding ?? 0) },
           { account: 'uriage', amount: e.adjustment },
           { account: 'tesuryo', amount: e.fee },
         ]),

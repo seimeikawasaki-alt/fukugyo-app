@@ -22,7 +22,7 @@ function describe(e: Entry): { icon: string; title: string; meta: string; amount
   if (e.kind === 'invoice') {
     return { icon: '🧾', title: e.client || '請求', meta: `請求${e.adjustment ? `・調整 ${yen(e.adjustment)}` : ''}`, amount: yen(e.amount - e.adjustment), plus: true };
   }
-  return { icon: '🏦', title: e.client || '入金', meta: `入金${e.fee ? `・手数料 ${yen(e.fee)}` : ''}`, amount: yen(e.received), plus: true };
+  return { icon: '🏦', title: e.client || '入金', meta: `入金${e.withholding ? `・源泉徴収 ${yen(e.withholding)}` : ''}${e.fee ? `・手数料 ${yen(e.fee)}` : ''}`, amount: yen(e.received), plus: true };
 }
 
 export function ListScreen({ settings, onToast, initialFilter, initialMonth }: { settings: AppSettings; onToast: (t: ToastState) => void; initialFilter?: 'unconfirmed'; initialMonth?: string }) {

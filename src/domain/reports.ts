@@ -1,5 +1,5 @@
 import { ALL_ACCOUNTS, EXPENSE_ACCOUNTS, getAccount } from './accounts';
-import type { JournalEntry } from './types';
+import type { Entry, JournalEntry } from './types';
 
 /** -0 を出さない符号反転 */
 const neg = (n: number) => (n === 0 ? 0 : -n);
@@ -138,4 +138,30 @@ export function usedAccounts(journals: JournalEntry[]): string[] {
   const used = new Set<string>();
   for (const j of journals) for (const l of [...j.debit, ...j.credit]) used.add(l.account);
   return ALL_ACCOUNTS.filter((a) => used.has(a.id)).map((a) => a.id);
+}
+
+export interface PayerSummary {
+  /** 支払者（取引先）の名前 */
+  client: string;
+  /** 源泉徴収される前の支払金額（請求額） */
+  paid: number;
+  /** 源泉徴収税額 */
+  withheld: number;
+}
+
+/**
+ * 確定申告書の「所得の内訳」用：源泉徴収された入金を取引先ごとにまとめる（入金日の年で集計）。
+ */
+export function withholdingByPayer(entries: Entry[], year: number): { payers: PayerSummary[]; total: number } {
+  const map = new Map<string, PayerSummary>();
+  for (const e of entries) {
+    if (e.kind !== 'payment' || !e.date.startsWith(`${year}-`) || !e.withholding) continue;
+    const client = e.client.trim() || '（名前なし）';
+    const cur = map.get(client) ?? { client, paid: 0, withheld: 0 };
+    cur.paid += e.billed;
+    cur.withheld += e.withholding;
+    map.set(client, cur);
+  }
+  const payers = [...map.values()].sort((a, b) => b.paid - a.paid);
+  return { payers, total: payers.reduce((s, p) => s + p.withheld, 0) };
 }

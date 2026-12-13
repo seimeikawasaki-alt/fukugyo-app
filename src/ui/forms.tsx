@@ -3,7 +3,7 @@ import { useLiveQuery } from 'dexie-react-hooks';
 import { db, newId, nowIso, saveEntry, deleteEntry, learnRule, learnedRules, type AppSettings } from '../db/db';
 import { EXPENSE_ACCOUNTS, getAccount } from '../domain/accounts';
 import { suggestAccount } from '../domain/suggest';
-import { expectedAdjustment, splitDifference, adjustmentPeriodFor } from '../domain/invoiceAdjust';
+import { expectedAdjustment, splitDifference, adjustmentPeriodFor, detectWithholding } from '../domain/invoiceAdjust';
 import { businessAmount } from '../domain/journal';
 import type { Entry, ExpenseEntry, InvoiceEntry, PaymentEntry, PayMethod } from '../domain/types';
 import { AmountInput, Field, Seg, Help, today, yen, type ToastState } from './common';
@@ -343,6 +343,7 @@ export function PaymentForm({ initial, settings, onDone }: FormProps<PaymentEntr
   const [touched, setTouched] = useState(!!initial);
   const [adjustment, setAdjustment] = useState<number | ''>(initial?.adjustment ?? 0);
   const [fee, setFee] = useState<number | ''>(initial?.fee ?? 0);
+  const [withholding, setWithholding] = useState<number | ''>(initial?.withholding ?? 0);
 
   const invoice: InvoiceEntry | undefined = invoices.find((i) => i.id === (invoiceId || initial?.invoiceId));
   const linked = invoiceId !== 'none' && invoiceId !== '' && !!invoice;
@@ -351,18 +352,23 @@ export function PaymentForm({ initial, settings, onDone }: FormProps<PaymentEntr
   useEffect(() => {
     if (touched || received === '') return;
     if (linked) {
+      const diff = Math.max(0, invoice!.amount - invoice!.adjustment - received);
+      const w = detectWithholding(invoice!.amount, diff);
       setAdjustment(invoice!.adjustment);
-      setFee(Math.max(0, invoice!.amount - invoice!.adjustment - received));
+      setWithholding(w);
+      setFee(diff - w);
     } else if (billed !== '') {
       const s = splitDifference(billed, received, date, settings.useInvoiceAdjust, settings.adjustRateOverride);
       setAdjustment(s.adjustment);
       setFee(s.fee);
+      setWithholding(s.withholding);
     }
   }, [received, billed, linked, invoice, date, settings, touched]);
 
   const adj = adjustment === '' ? 0 : adjustment;
   const f = fee === '' ? 0 : fee;
-  const balanced = billed !== '' && received !== '' && (received as number) + adj + f === billed;
+  const wh = withholding === '' ? 0 : withholding;
+  const balanced = billed !== '' && received !== '' && (received as number) + adj + f + wh === billed;
   const canSave = received !== '' && received > 0 && billed !== '' && balanced && invoiceId !== '';
 
   async function save() {
@@ -375,6 +381,7 @@ export function PaymentForm({ initial, settings, onDone }: FormProps<PaymentEntr
       billed: billed as number,
       adjustment: adj,
       fee: f,
+      withholding: wh,
       client: (linked ? invoice!.client : client).trim(),
       invoiceId: linked ? invoice!.id : undefined,
       memo: memo.trim(),
@@ -434,6 +441,14 @@ export function PaymentForm({ initial, settings, onDone }: FormProps<PaymentEntr
                 </Field>
               )}
               {linked && invoice!.adjustment > 0 && <div className="kv"><span className="k">インボイス調整（請求時に記録済み）</span><span className="v">{yen(invoice!.adjustment)}</span></div>}
+              <Field label="源泉徴収された税金" hint="報酬から所得税が差し引かれた場合の金額です。支払調書や明細で確認できます">
+                <AmountInput label="源泉徴収された税金" value={withholding} onChange={(v) => { setWithholding(v); setTouched(true); }} />
+              </Field>
+              {wh > 0 && (
+                <div className="small" style={{ marginBottom: 8 }}>
+                  源泉徴収された税金は経費ではなく、所得税の前払いです。確定申告で精算され、払いすぎていれば戻ってきます。
+                </div>
+              )}
               <Field label="振込手数料など">
                 <AmountInput label="振込手数料" value={fee} onChange={(v) => { setFee(v); setTouched(true); }} />
               </Field>
