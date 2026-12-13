@@ -74,6 +74,22 @@ label.field > span { display: block; font-weight: 600; margin-bottom: 6px; }
 input[type=text], input[type=date], input[type=password], input[inputmode], select, textarea {
   width: 100%; min-height: 52px; padding: 12px 14px; border-radius: 12px; border: 1px solid var(--line); background: var(--card); font-size: 17px;
 }
+/*
+ * iPhone の Safari は日付の入力欄に独自の最小幅を持たせるため、width: 100% を無視して
+ * 枠からはみ出すことがある。標準の見た目を外して、幅を枠に合わせる。
+ */
+input[type=date] {
+  -webkit-appearance: none;
+  appearance: none;
+  display: block;
+  min-width: 0;
+  max-width: 100%;
+  text-align: left;
+}
+input[type=date]::-webkit-date-and-time-value { text-align: left; margin: 0; }
+input[type=date]::-webkit-datetime-edit { padding: 0; }
+/* 横並び（.row）の中でも、中身に合わせて広がらないようにする */
+.row > * { min-width: 0; }
 input.amount { font-size: 28px; font-weight: 700; text-align: right; }
 .hint { font-size: 14px; color: var(--sub); margin-top: 6px; }
 
