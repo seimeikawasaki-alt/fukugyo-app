@@ -31,11 +31,11 @@ export const EXPENSE_ACCOUNTS: Account[] = [
 ];
 
 export const SYSTEM_ACCOUNTS: Account[] = [
-  { id: 'urikake', name: '売掛金', type: 'asset' },
-  { id: 'nushikashi', name: '事業主貸', type: 'asset' },
-  { id: 'nushikari', name: '事業主借', type: 'liability' },
-  { id: 'motoire', name: '元入金', type: 'equity' },
-  { id: 'uriage', name: '売上高', type: 'revenue' },
+  { id: 'urikake', name: '売掛金', type: 'asset', label: '請求したがまだ入金されていない分' },
+  { id: 'nushikashi', name: '事業主貸', type: 'asset', label: '副業のお金が自分の口座に入った分（源泉徴収された税金を含む）' },
+  { id: 'nushikari', name: '事業主借', type: 'liability', label: '経費を自分のお金で払った分' },
+  { id: 'motoire', name: '元入金', type: 'equity', label: '年の初めの元手' },
+  { id: 'uriage', name: '売上高', type: 'revenue', label: '売上' },
 ];
 
 export const ALL_ACCOUNTS: Account[] = [...SYSTEM_ACCOUNTS, ...EXPENSE_ACCOUNTS];

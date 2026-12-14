@@ -8,6 +8,7 @@ import { useBooks } from './useBooks';
 import { Seg, Help, num, jpDate, copyText, defaultFilingYear, type ToastState } from './common';
 import { exportBackup, importBackup, saveFile, WrongPasswordError } from '../lib/backup';
 import { SettingsPanel } from './SettingsPanel';
+import { StatementsView, JournalView, LedgerView } from './BookViews';
 import { CalendarPanel } from './CalendarPanel';
 
 type View = 'guide' | 'books' | 'backup';
@@ -189,8 +190,9 @@ function Books({ year, journals, pl, bs, onToast }: { year: number; journals: Re
         <p className="small">PDFにするには、印刷画面で共有ボタンから「ファイルに保存」を選びます。</p>
       </div>
 
+      {book === 'statements' && <div className="no-print"><StatementsView year={year} pl={pl} bs={bs} /></div>}
       {book === 'statements' && (
-        <div className="card">
+        <div className="card print-only">
           <h3>損益計算書（{year}年1月1日〜12月31日）</h3>
           <table className="book">
             <tbody>
@@ -218,8 +220,9 @@ function Books({ year, journals, pl, bs, onToast }: { year: number; journals: Re
         </div>
       )}
 
+      {book === 'journal' && <div className="no-print"><JournalView journals={journals} /></div>}
       {book === 'journal' && (
-        <div className="card scroll-x">
+        <div className="card scroll-x print-only">
           <h3>仕訳帳（{year}年）</h3>
           <table className="book">
             <thead><tr><th>日付</th><th>借方</th><th className="n">金額</th><th>貸方</th><th className="n">金額</th><th>摘要</th></tr></thead>
@@ -244,12 +247,20 @@ function Books({ year, journals, pl, bs, onToast }: { year: number; journals: Re
       )}
 
       {book === 'ledger' && (
-        <div className="card scroll-x">
-          <select className="no-print" value={account} onChange={(e) => setAccount(e.target.value)} aria-label="科目" style={{ marginBottom: 12 }}>
-            {accounts.map((a) => (
-              <option key={a} value={a}>{getAccount(a).name}</option>
-            ))}
-          </select>
+        <div className="no-print">
+          <label className="field">
+            <span>見る項目</span>
+            <select value={account} onChange={(e) => setAccount(e.target.value)}>
+              {accounts.map((a) => (
+                <option key={a} value={a}>{getAccount(a).name}</option>
+              ))}
+            </select>
+          </label>
+          <LedgerView journals={journals} account={account} />
+        </div>
+      )}
+      {book === 'ledger' && (
+        <div className="card scroll-x print-only">
           <h3>総勘定元帳：{getAccount(account).name}（{year}年）</h3>
           <table className="book">
             <thead><tr><th>日付</th><th>相手科目</th><th>摘要</th><th className="n">借方</th><th className="n">貸方</th><th className="n">残高</th></tr></thead>
