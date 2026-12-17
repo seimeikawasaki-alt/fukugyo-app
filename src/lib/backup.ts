@@ -46,6 +46,7 @@ export async function exportBackup(password: string): Promise<Blob> {
     rules: await db.rules.toArray(),
     closedMonths: await db.closedMonths.toArray(),
     auditLog: await db.auditLog.toArray(),
+    recurring: await db.recurring.toArray(),
     receipts: await Promise.all(receipts.map(async (r) => ({ id: r.id, type: r.blob.type, data: await blobToB64(r.blob) }))),
   };
   const salt = crypto.getRandomValues(new Uint8Array(16));
@@ -71,13 +72,15 @@ export async function importBackup(file: Blob, password: string): Promise<number
   }
   const p = JSON.parse(dec.decode(plain));
   if (p.app !== 'fukugyo') throw new Error('このアプリのバックアップではありません');
-  await db.transaction('rw', [db.settings, db.entries, db.rules, db.closedMonths, db.auditLog, db.receipts], async () => {
-    await Promise.all([db.settings.clear(), db.entries.clear(), db.rules.clear(), db.closedMonths.clear(), db.auditLog.clear(), db.receipts.clear()]);
+  await db.transaction('rw', [db.settings, db.entries, db.rules, db.closedMonths, db.auditLog, db.receipts, db.recurring], async () => {
+    await Promise.all([db.settings.clear(), db.entries.clear(), db.rules.clear(), db.closedMonths.clear(), db.auditLog.clear(), db.receipts.clear(), db.recurring.clear()]);
     await db.settings.bulkPut(p.settings as AppSettings[]);
     await db.entries.bulkPut(p.entries);
     await db.rules.bulkPut(p.rules);
     await db.closedMonths.bulkPut(p.closedMonths);
     await db.auditLog.bulkPut(p.auditLog);
+    // 固定費は後から追加した表なので、古いバックアップには無い
+    await db.recurring.bulkPut(p.recurring ?? []);
     await db.receipts.bulkPut(
       p.receipts.map((r: { id: string; type: string; data: string }) => ({ id: r.id, blob: new Blob([unb64(r.data)], { type: r.type }) })),
     );

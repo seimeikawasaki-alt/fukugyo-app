@@ -21,6 +21,8 @@ export interface ExpenseEntry extends EntryBase {
   /** 事業で使った割合（0〜100）。按分なしは100 */
   businessRatio: number;
   receiptId?: string;
+  /** 毎月の固定費から自動で入れた記録なら、その固定費のID */
+  recurringId?: string;
 }
 
 /** 請求（売上の計上） */

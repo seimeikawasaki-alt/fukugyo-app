@@ -2,9 +2,10 @@ import { useRef, useState } from 'react';
 import type { AppSettings } from '../db/db';
 import { ExpenseForm, InvoiceForm, PaymentForm } from './forms';
 import { BulkInput } from './BulkInput';
+import { RecurringScreen } from './RecurringScreen';
 import type { ToastState } from './common';
 
-type Mode = null | 'expense' | 'receipt' | 'invoice' | 'payment' | 'bulk';
+type Mode = null | 'expense' | 'receipt' | 'invoice' | 'payment' | 'bulk' | 'recurring';
 
 export function InputScreen({ settings, onToast }: { settings: AppSettings; onToast: (t: ToastState) => void }) {
   const [mode, setMode] = useState<Mode>(null);
@@ -19,7 +20,7 @@ export function InputScreen({ settings, onToast }: { settings: AppSettings; onTo
   };
 
   if (mode) {
-    const titles = { expense: '支払った', receipt: 'レシートから入力', invoice: '請求した', payment: '入金された', bulk: 'まとめて入力' };
+    const titles = { expense: '支払った', receipt: 'レシートから入力', invoice: '請求した', payment: '入金された', bulk: 'まとめて入力', recurring: '毎月の固定費' };
     return (
       <div>
         <div className="row no-print" style={{ alignItems: 'center', marginBottom: 8 }}>
@@ -30,6 +31,7 @@ export function InputScreen({ settings, onToast }: { settings: AppSettings; onTo
         {mode === 'invoice' && <InvoiceForm settings={settings} onDone={done} />}
         {mode === 'payment' && <PaymentForm settings={settings} onDone={done} />}
         {mode === 'bulk' && <BulkInput settings={settings} onToast={onToast} />}
+        {mode === 'recurring' && <RecurringScreen onToast={onToast} />}
       </div>
     );
   }
@@ -67,6 +69,10 @@ export function InputScreen({ settings, onToast }: { settings: AppSettings; onTo
         <button className="btn" onClick={() => setMode('payment')}>
           <span className="icon">🏦</span>
           <span>入金された<span className="desc">報酬が振り込まれたとき</span></span>
+        </button>
+        <button className="btn" onClick={() => setMode('recurring')}>
+          <span className="icon">🔁</span>
+          <span>毎月の固定費<span className="desc">スマホ代・ネット代などを毎月自動で入れる</span></span>
         </button>
         <button className="btn" onClick={() => setMode('bulk')}>
           <span className="icon">📅</span>

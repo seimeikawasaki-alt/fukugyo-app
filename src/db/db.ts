@@ -2,6 +2,7 @@ import Dexie, { type Table } from 'dexie';
 import type { Entry } from '../domain/types';
 import type { FilingMethod } from '../domain/blueReturn';
 import { vendorKey } from '../domain/suggest';
+import { buildRecurringEntry, dueMonths, type RecurringExpense } from '../domain/recurring';
 
 export interface AppSettings {
   key: 'app';
@@ -59,6 +60,7 @@ class AppDB extends Dexie {
   rules!: Table<Rule, string>;
   closedMonths!: Table<ClosedMonth, string>;
   auditLog!: Table<AuditLog, number>;
+  recurring!: Table<RecurringExpense, string>;
 
   constructor() {
     super('fukugyo');
@@ -70,6 +72,8 @@ class AppDB extends Dexie {
       closedMonths: 'month',
       auditLog: '++id, entryId, at',
     });
+    // 毎月の固定費
+    this.version(2).stores({ recurring: 'id' });
   }
 }
 
@@ -131,4 +135,28 @@ export async function requestPersist(): Promise<boolean> {
   } catch {
     return false;
   }
+}
+
+/**
+ * 毎月の固定費から、支払日が来た月の記録を作る（アプリを開いたときなどに呼ぶ）。
+ * @returns 作った記録の数
+ */
+export async function applyRecurring(today: string): Promise<number> {
+  return db.transaction('rw', db.recurring, db.entries, db.closedMonths, async () => {
+    const closed = (await db.closedMonths.toArray()).map((c) => c.month);
+    const now = nowIso();
+    let created = 0;
+    for (const t of await db.recurring.toArray()) {
+      const { months, processedUpTo } = dueMonths(t, today, closed);
+      for (const m of months) {
+        const e = buildRecurringEntry(t, m, now);
+        if (!(await db.entries.get(e.id))) {
+          await db.entries.put(e);
+          created++;
+        }
+      }
+      if (processedUpTo) await db.recurring.put({ ...t, lastMonth: processedUpTo });
+    }
+    return created;
+  });
 }

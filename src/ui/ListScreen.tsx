@@ -14,9 +14,9 @@ function describe(e: Entry): { icon: string; title: string; meta: string; amount
   if (e.kind === 'expense') {
     const a = getAccount(e.account);
     return {
-      icon: e.receiptId ? '📷' : '💴',
+      icon: e.receiptId ? '📷' : e.recurringId ? '🔁' : '💴',
       title: e.vendor || e.memo || a.label || a.name,
-      meta: `${a.label}${e.businessRatio < 100 ? `・事業${e.businessRatio}%` : ''}・${e.payMethod === 'cash' ? '現金' : 'カード'}`,
+      meta: `${e.recurringId ? '毎月の固定費・' : ''}${a.label}${e.businessRatio < 100 ? `・副業分${e.businessRatio}%` : ''}・${e.payMethod === 'cash' ? '現金' : 'カード'}`,
       amount: `−${yen(businessAmount(e))}`,
       plus: false,
     };

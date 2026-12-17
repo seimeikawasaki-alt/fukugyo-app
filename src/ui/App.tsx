@@ -1,12 +1,12 @@
-import { useCallback, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
-import { getSettings } from '../db/db';
+import { applyRecurring, getSettings } from '../db/db';
 import { Home } from './Home';
 import { InputScreen } from './InputScreen';
 import { ListScreen } from './ListScreen';
 import { ReportScreen } from './ReportScreen';
 import { Wizard } from './Wizard';
-import { Toast, type ToastState } from './common';
+import { Toast, today, type ToastState } from './common';
 
 export type Tab = 'home' | 'input' | 'list' | 'report';
 
@@ -32,6 +32,18 @@ export default function App() {
   const [listOpts, setListOpts] = useState<ListOpts & { key: number }>({ key: 0 });
   const [toast, setToast] = useState<ToastState | null>(null);
   const clearToast = useCallback(() => setToast(null), []);
+
+  // 毎月の固定費：アプリを開いたとき・iPhoneで画面に戻ってきたときに、支払日が来た分を入れる
+  useEffect(() => {
+    const run = () =>
+      applyRecurring(today())
+        .then((n) => n > 0 && setToast({ text: `毎月の固定費を${n}件入れました` }))
+        .catch((e) => console.error('固定費の自動入力に失敗', e));
+    run();
+    const onVisible = () => document.visibilityState === 'visible' && run();
+    document.addEventListener('visibilitychange', onVisible);
+    return () => document.removeEventListener('visibilitychange', onVisible);
+  }, []);
 
   if (!settings) return null;
   if (!settings.onboarded) return <Wizard settings={settings} />;
