@@ -132,7 +132,7 @@ export function BulkInput({ settings, onToast }: { settings: AppSettings; onToas
         )}
         {error && <div className="card warn small" role="alert">{error}</div>}
         <button type="submit" className="btn primary">追加</button>
-        {kind === 'expense' && <div className="hint">「おまかせ」で入れたものは確認待ちになります。あとで一覧で見直してください。</div>}
+        {kind === 'expense' && <div className="hint">「おまかせ」で入れたものは確認待ちになります。あとで「明細」で見直してください。</div>}
         {kind === 'payment' && <div className="hint">振込手数料などが差し引かれた入金は、ふつうの「入金された」から入れてください。</div>}
       </form>
 

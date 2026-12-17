@@ -40,7 +40,7 @@ export function ReportScreen({ settings, onToast }: { settings: AppSettings; onT
   return (
     <div>
       <div className="row no-print" style={{ alignItems: 'center' }}>
-        <h1 style={{ margin: '4px 0 12px' }}>申告</h1>
+        <h1 style={{ margin: '4px 0 12px' }}>確定申告</h1>
         <select value={year} onChange={(e) => setYear(Number(e.target.value))} style={{ flex: 'none', width: 'auto' }} aria-label="対象の年">
           {YEAR_OPTIONS.map((y) => (
             <option key={y} value={y}>{y}年分</option>
@@ -48,7 +48,7 @@ export function ReportScreen({ settings, onToast }: { settings: AppSettings; onT
         </select>
       </div>
       <div className="no-print" style={{ marginBottom: 16 }}>
-        <Seg value={view} onChange={setView} options={[{ value: 'guide', label: '転記ガイド' }, { value: 'books', label: '帳簿' }, { value: 'backup', label: '保存・設定' }]} />
+        <Seg value={view} onChange={setView} options={[{ value: 'guide', label: '手順と金額' }, { value: 'books', label: '帳簿' }, { value: 'backup', label: '保存・設定' }]} />
       </div>
 
       {view === 'guide' && (
@@ -59,7 +59,7 @@ export function ReportScreen({ settings, onToast }: { settings: AppSettings; onT
             <div className="sub">{b.kind.reason}</div>
             {b.kind.kind === 'unknown' && <div className="sub">「保存・設定」で開業日と申請日を入力してください。</div>}
           </div>
-          {b.unconfirmed > 0 && <div className="card warn small">確認待ちの記録が{b.unconfirmed}件あります。先に「一覧」で確定してください。</div>}
+          {b.unconfirmed > 0 && <div className="card warn small">確認待ちの記録が{b.unconfirmed}件あります。先に「明細」で確定してください。</div>}
 
           <h2>申告の手順</h2>
           <ol className="stack" style={{ paddingLeft: 20 }}>
@@ -180,9 +180,9 @@ function Books({ year, journals, pl, bs, onToast }: { year: number; journals: Re
   return (
     <div>
       <div className="no-print stack" style={{ marginBottom: 12 }}>
-        <Seg value={book} onChange={setBook} options={[{ value: 'statements', label: '決算書' }, { value: 'journal', label: '仕訳帳' }, { value: 'ledger', label: '元帳' }]} />
+        <Seg value={book} onChange={setBook} options={[{ value: 'statements', label: '決算書' }, { value: 'journal', label: '日付順' }, { value: 'ledger', label: '項目別' }]} />
         <div className="row">
-          <button className="btn" onClick={() => window.print()}>PDFにする（印刷）</button>
+          <button className="btn" onClick={() => window.print()}>PDFにする</button>
           <button className="btn" onClick={() => saveFile(new Blob([journalCsv(journals)], { type: 'text/csv' }), `仕訳帳_${year}.csv`).then(() => onToast({ text: 'CSVを書き出しました' }))}>
             CSVで保存
           </button>

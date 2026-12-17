@@ -21,9 +21,9 @@ export interface ListOpts {
 
 const TABS: { id: Tab; label: string; icon: string }[] = [
   { id: 'home', label: 'ホーム', icon: '🏠' },
-  { id: 'input', label: '入力', icon: '✏️' },
-  { id: 'list', label: '一覧', icon: '📋' },
-  { id: 'report', label: '申告', icon: '📄' },
+  { id: 'input', label: '記録する', icon: '✏️' },
+  { id: 'list', label: '明細', icon: '📋' },
+  { id: 'report', label: '確定申告', icon: '📄' },
 ];
 
 export default function App() {

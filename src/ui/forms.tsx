@@ -132,7 +132,7 @@ export function ExpenseForm({ initial, settings, onDone, initialPhoto }: FormPro
     };
     await saveEntry(entry);
     if (entry.vendor && accountTouched) await learnRule(entry.vendor, entry.account);
-    onDone({ text: entry.status === 'confirmed' ? '保存しました' : '保存しました（あとで一覧で確認してください）' });
+    onDone({ text: entry.status === 'confirmed' ? '保存しました' : '保存しました（あとで「明細」で確認してください）' });
   }
 
   const accountsToShow = showAll ? EXPENSE_ACCOUNTS.map((a) => a.id) : [...new Set([...(suggested ? [suggested] : []), ...(account ? [account] : []), ...QUICK_ACCOUNTS])];

@@ -58,7 +58,7 @@ export function ListScreen({ settings, onToast, initialFilter, initialMonth, ini
 
   return (
     <div>
-      <h1>一覧</h1>
+      <h1>明細</h1>
       {account ? (
         <div className="card action ls-filter">
           <span>

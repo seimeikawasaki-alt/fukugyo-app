@@ -7,6 +7,7 @@ import { compareWithLastYear, changePercent, type Totals } from '../domain/compa
 import { useBooks } from './useBooks';
 import { nextFilingYear } from '../domain/calendar';
 import { filingNeed, filingProgress } from '../domain/filing';
+import { dayLabel } from '../domain/listGroup';
 import { withholdingByPayer, expenseBreakdown } from '../domain/reports';
 import { Help } from './common';
 import { yen, jpDate, today } from './common';
@@ -160,7 +161,7 @@ export function Home({ settings, go }: Props) {
   const now = today();
   const filing = getYearConfig(prevYear);
   if (now >= filing.filingStart && now <= filing.filingEnd && prevBooks.yearEntries.length > 0) {
-    actions.push({ text: `${prevYear}年分の確定申告の期間です`, sub: `${jpDate(filing.filingEnd)}まで。転記ガイドを見ながら作成コーナーで申告しましょう`, button: '申告の準備へ', run: () => go('report'), tone: 'warn' });
+    actions.push({ text: `${prevYear}年分の確定申告の期間です`, sub: `${jpDate(filing.filingEnd)}まで。「手順と金額」を見ながら作成コーナーで申告しましょう`, button: '申告の準備へ', run: () => go('report'), tone: 'warn' });
   }
   const allUnconfirmed = books.entries.filter((e) => e.status === 'unconfirmed').length;
   if (allUnconfirmed > 0) {
@@ -182,7 +183,10 @@ export function Home({ settings, go }: Props) {
 
   return (
     <div>
-      <h1>ホーム</h1>
+      <div className="page-head">
+        <span className="page-date">{dayLabel(today())}</span>
+        <h1>ホーム</h1>
+      </div>
       <FilingCard settings={settings} go={go} />
       {top ? (
         <div className={`card ${top.tone ?? 'action'}`}>
@@ -195,7 +199,7 @@ export function Home({ settings, go }: Props) {
       ) : (
         <div className="card good">
           <b>やることはありません</b>
-          <div className="sub">支払いや入金があったら「入力」から記録しましょう</div>
+          <div className="sub">支払いや入金があったら「記録する」から入れましょう</div>
         </div>
       )}
       {actions.slice(1).map((a) => (
@@ -204,7 +208,7 @@ export function Home({ settings, go }: Props) {
         </button>
       ))}
 
-      <h2>{year}年の見込み</h2>
+      <h2>{year}年のお金</h2>
       <div className="stat">
         <div><span>売上</span><b>{yen(books.pl.sales)}</b></div>
         <div><span>経費</span><b>{yen(books.pl.totalExpenses)}</b></div>
@@ -212,7 +216,10 @@ export function Home({ settings, go }: Props) {
       </div>
       <p className="small">もうけ＝売上−経費（青色申告特別控除の前）。税金の額は作成コーナーで計算されます。</p>
 
-      <h2>経費の内訳</h2>
+      <div className="sec-head">
+        <h2>経費の内訳</h2>
+        <button type="button" className="sec-link" onClick={() => go('list')}>明細を見る ›</button>
+      </div>
       <ExpenseBreakdown pl={books.pl} onPick={(account) => go('list', { account, year })} />
 
       <div className="card" aria-label="月別の売上と経費">
@@ -239,7 +246,7 @@ export function Home({ settings, go }: Props) {
           <CompareRows cur={cmp.toDate} prev={cmp.lastYearToDate} />
         </div>
       ) : (
-        <div className="card small">{prevYear}年の記録がないため、まだ比べられません。「入力」→「まとめて入力」で前年の分を入れると比べられます。</div>
+        <div className="card small">{prevYear}年の記録がないため、まだ比べられません。「記録する」→「まとめて入力」で前年の分を入れると比べられます。</div>
       )}
 
       <button className="btn primary" onClick={() => go('input')}>＋ 支払い・入金を記録する</button>

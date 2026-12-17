@@ -38,7 +38,7 @@ export function InputScreen({ settings, onToast }: { settings: AppSettings; onTo
 
   return (
     <div>
-      <h1>入力</h1>
+      <h1>記録する</h1>
       <input
         ref={cameraRef}
         type="file"
@@ -53,6 +53,7 @@ export function InputScreen({ settings, onToast }: { settings: AppSettings; onTo
           setMode('receipt');
         }}
       />
+      <h2 className="grp">お金を払った（経費）</h2>
       <div className="big-choice">
         <button className="btn" onClick={() => cameraRef.current?.click()}>
           <span className="icon">📷</span>
@@ -62,6 +63,13 @@ export function InputScreen({ settings, onToast }: { settings: AppSettings; onTo
           <span className="icon">💴</span>
           <span>支払った<span className="desc">交通費・スマホ代など副業の経費</span></span>
         </button>
+        <button className="btn" onClick={() => setMode('recurring')}>
+          <span className="icon">🔁</span>
+          <span>毎月の固定費<span className="desc">スマホ代などを毎月自動で入れる</span></span>
+        </button>
+      </div>
+      <h2 className="grp">お金をもらう（売上）</h2>
+      <div className="big-choice">
         <button className="btn" onClick={() => setMode('invoice')}>
           <span className="icon">🧾</span>
           <span>請求した<span className="desc">取引先に請求書を出したとき</span></span>
@@ -70,10 +78,9 @@ export function InputScreen({ settings, onToast }: { settings: AppSettings; onTo
           <span className="icon">🏦</span>
           <span>入金された<span className="desc">報酬が振り込まれたとき</span></span>
         </button>
-        <button className="btn" onClick={() => setMode('recurring')}>
-          <span className="icon">🔁</span>
-          <span>毎月の固定費<span className="desc">スマホ代・ネット代などを毎月自動で入れる</span></span>
-        </button>
+      </div>
+      <h2 className="grp">過去の分</h2>
+      <div className="big-choice">
         <button className="btn" onClick={() => setMode('bulk')}>
           <span className="icon">📅</span>
           <span>まとめて入力<span className="desc">過去の分を月ごとに続けて入れる</span></span>
