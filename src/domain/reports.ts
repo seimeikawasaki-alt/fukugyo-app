@@ -165,3 +165,24 @@ export function withholdingByPayer(entries: Entry[], year: number): { payers: Pa
   const payers = [...map.values()].sort((a, b) => b.paid - a.paid);
   return { payers, total: payers.reduce((s, p) => s + p.withheld, 0) };
 }
+
+export interface BreakdownItem {
+  /** 経費の項目。まとめた「その他」は null */
+  account: string | null;
+  label: string;
+  amount: number;
+  /** 経費の合計に対する割合（%、整数） */
+  percent: number;
+}
+
+/** 経費の内訳（多い順に top 件、残りは「その他の項目」にまとめる） */
+export function expenseBreakdown(pl: ProfitLoss, top = 5): BreakdownItem[] {
+  const total = pl.totalExpenses;
+  if (total <= 0) return [];
+  const pct = (n: number) => Math.round((n / total) * 100);
+  const sorted = [...pl.expenses].filter((e) => e.amount > 0).sort((a, b) => b.amount - a.amount);
+  const items: BreakdownItem[] = sorted.slice(0, top).map((e) => ({ account: e.account, label: getAccount(e.account).label ?? e.name, amount: e.amount, percent: pct(e.amount) }));
+  const rest = sorted.slice(top).reduce((s, e) => s + e.amount, 0);
+  if (rest > 0) items.push({ account: null, label: `その他の項目（${sorted.length - top}件）`, amount: rest, percent: pct(rest) });
+  return items;
+}

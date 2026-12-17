@@ -10,6 +10,15 @@ import { Toast, type ToastState } from './common';
 
 export type Tab = 'home' | 'input' | 'list' | 'report';
 
+/** 一覧を開くときの絞り込み */
+export interface ListOpts {
+  filter?: 'unconfirmed';
+  month?: string;
+  /** 経費の項目で絞り込む（year の1年分） */
+  account?: string;
+  year?: number;
+}
+
 const TABS: { id: Tab; label: string; icon: string }[] = [
   { id: 'home', label: 'ホーム', icon: '🏠' },
   { id: 'input', label: '入力', icon: '✏️' },
@@ -20,14 +29,14 @@ const TABS: { id: Tab; label: string; icon: string }[] = [
 export default function App() {
   const settings = useLiveQuery(getSettings);
   const [tab, setTab] = useState<Tab>('home');
-  const [listOpts, setListOpts] = useState<{ filter?: 'unconfirmed'; month?: string; key: number }>({ key: 0 });
+  const [listOpts, setListOpts] = useState<ListOpts & { key: number }>({ key: 0 });
   const [toast, setToast] = useState<ToastState | null>(null);
   const clearToast = useCallback(() => setToast(null), []);
 
   if (!settings) return null;
   if (!settings.onboarded) return <Wizard settings={settings} />;
 
-  const go = (t: Tab, opts?: { filter?: 'unconfirmed'; month?: string }) => {
+  const go = (t: Tab, opts?: ListOpts) => {
     if (t === 'list') setListOpts({ ...opts, key: Date.now() });
     setTab(t);
     window.scrollTo(0, 0);
@@ -38,7 +47,7 @@ export default function App() {
       <main className="app">
         {tab === 'home' && <Home settings={settings} go={go} />}
         {tab === 'input' && <InputScreen settings={settings} onToast={setToast} />}
-        {tab === 'list' && <ListScreen key={listOpts.key} settings={settings} onToast={setToast} initialFilter={listOpts.filter} initialMonth={listOpts.month} />}
+        {tab === 'list' && <ListScreen key={listOpts.key} settings={settings} onToast={setToast} initialFilter={listOpts.filter} initialMonth={listOpts.month} initialAccount={listOpts.account} accountYear={listOpts.year} />}
         {tab === 'report' && <ReportScreen settings={settings} onToast={setToast} />}
       </main>
       <nav className="tabbar" aria-label="メニュー">

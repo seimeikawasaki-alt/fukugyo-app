@@ -7,14 +7,14 @@ import { compareWithLastYear, changePercent, type Totals } from '../domain/compa
 import { useBooks } from './useBooks';
 import { nextFilingYear } from '../domain/calendar';
 import { filingNeed, filingProgress } from '../domain/filing';
-import { withholdingByPayer } from '../domain/reports';
+import { withholdingByPayer, expenseBreakdown } from '../domain/reports';
 import { Help } from './common';
 import { yen, jpDate, today } from './common';
-import type { Tab } from './App';
+import type { Tab, ListOpts } from './App';
 
 interface Props {
   settings: AppSettings;
-  go: (tab: Tab, opts?: { filter?: 'unconfirmed'; month?: string }) => void;
+  go: (tab: Tab, opts?: ListOpts) => void;
 }
 
 function diffText(cur: number, prev: number): string {
@@ -111,6 +111,36 @@ function FilingCard({ settings, go }: { settings: AppSettings; go: Props['go'] }
   );
 }
 
+function ExpenseBreakdown({ pl, onPick }: { pl: ReturnType<typeof useBooks>['pl']; onPick: (account: string) => void }) {
+  const items = expenseBreakdown(pl);
+  if (items.length === 0) return <div className="card small">まだ経費の記録はありません。</div>;
+  const max = Math.max(...items.map((i) => i.amount));
+  return (
+    <div className="card bd" aria-label="経費の内訳">
+      <div className="bd-total">
+        <span className="small">経費の合計</span>
+        <b>{yen(pl.totalExpenses)}</b>
+      </div>
+      {items.map((it) => {
+        const body = (
+          <>
+            <span className="bd-row">
+              <span className="bd-label">{it.label}</span>
+              <span className="bd-amt">{yen(it.amount)}<span className="bd-pct">{it.percent}%</span></span>
+            </span>
+            <span className="bd-bar"><i style={{ width: `${Math.max(2, (it.amount / max) * 100)}%` }} /></span>
+          </>
+        );
+        return it.account ? (
+          <button type="button" key={it.label} className="bd-item" onClick={() => onPick(it.account!)}>{body}</button>
+        ) : (
+          <div key={it.label} className="bd-item">{body}</div>
+        );
+      })}
+    </div>
+  );
+}
+
 function daysSince(iso?: string): number | null {
   if (!iso) return null;
   return Math.floor((Date.now() - new Date(iso).getTime()) / 86_400_000);
@@ -181,6 +211,9 @@ export function Home({ settings, go }: Props) {
         <div><span>もうけ</span><b>{yen(books.pl.income)}</b></div>
       </div>
       <p className="small">もうけ＝売上−経費（青色申告特別控除の前）。税金の額は作成コーナーで計算されます。</p>
+
+      <h2>経費の内訳</h2>
+      <ExpenseBreakdown pl={books.pl} onPick={(account) => go('list', { account, year })} />
 
       <div className="card" aria-label="月別の売上と経費">
         <div className="small">月別（青＝売上、灰＝経費）</div>

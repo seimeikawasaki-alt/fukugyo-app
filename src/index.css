@@ -181,6 +181,28 @@ table.book td.n, table.book th.n { text-align: right; font-variant-numeric: tabu
 .badge.good { background: var(--good); color: #fff; }
 .badge.sub { background: var(--line); color: var(--text); }
 
+/* ホーム：経費の内訳 */
+.bd-total { display: flex; justify-content: space-between; align-items: baseline; margin-bottom: 4px; }
+.bd-total b { font-size: 22px; font-variant-numeric: tabular-nums; }
+.bd-item { display: block; width: 100%; text-align: left; border: 0; background: none; padding: 10px 0; border-top: 1px solid var(--line); min-height: 44px; }
+.bd-row { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; }
+.bd-label { font-weight: 600; min-width: 0; }
+.bd-amt { font-weight: 700; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.bd-pct { font-size: 13px; font-weight: 400; color: var(--sub); margin-left: 6px; display: inline-block; min-width: 2.6em; text-align: right; }
+.bd-bar { display: block; height: 8px; border-radius: 4px; background: var(--bg); margin-top: 6px; overflow: hidden; }
+.bd-bar i { display: block; height: 100%; border-radius: 4px; background: var(--accent); }
+button.bd-item .bd-label::after { content: ' ›'; color: var(--sub); font-weight: 400; }
+
+/* 一覧：月のまとめ・日付の見出し・絞り込み */
+.ls-sum { display: grid; grid-template-columns: repeat(3, 1fr); gap: 1px; background: var(--line); border: 1px solid var(--line); border-radius: var(--radius); overflow: hidden; margin-bottom: 8px; }
+.ls-sum > div { background: var(--card); padding: 10px 12px; display: flex; flex-direction: column; min-width: 0; }
+.ls-sum span { font-size: 13px; color: var(--sub); }
+.ls-sum b { font-size: 17px; font-variant-numeric: tabular-nums; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ls-sum b.plus { color: var(--good); }
+.ls-day { display: flex; justify-content: space-between; align-items: baseline; font-weight: 700; font-size: 15px; margin: 16px 4px 6px; }
+.ls-day span { font-size: 13px; font-weight: 400; color: var(--sub); }
+.ls-filter { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
+
 /* 帳簿（画面用）：項目名・意味・金額を1行ずつ */
 .print-only { display: none; }
 .bk-head { display: flex; flex-direction: column; gap: 2px; margin-bottom: 8px; }
