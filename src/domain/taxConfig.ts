@@ -35,6 +35,12 @@ export const WITHHOLDING = {
   overRatePercent: 20.42,
 };
 
+/**
+ * 会社員（年末調整を受けている人）の副業で、所得税の確定申告が原則いらない所得の上限（この金額以下なら不要の目安）。
+ * 住民税の申告はこの金額以下でも必要。
+ */
+export const SIDE_INCOME_NO_FILING_LIMIT = 200_000;
+
 export interface YearConfig {
   year: number;
   /** 確定申告の期間 */

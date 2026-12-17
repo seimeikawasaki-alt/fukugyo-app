@@ -5,6 +5,10 @@ import { getYearConfig } from '../domain/taxConfig';
 import { toJournals } from '../domain/journal';
 import { compareWithLastYear, changePercent, type Totals } from '../domain/compare';
 import { useBooks } from './useBooks';
+import { nextFilingYear } from '../domain/calendar';
+import { filingNeed, filingProgress } from '../domain/filing';
+import { withholdingByPayer } from '../domain/reports';
+import { Help } from './common';
 import { yen, jpDate, today } from './common';
 import type { Tab } from './App';
 
@@ -42,6 +46,68 @@ function CompareRows({ cur, prev }: { cur: Totals; prev: Totals }) {
         </div>
       ))}
     </>
+  );
+}
+
+const NEED_BADGE = {
+  required: { text: '申告が必要', tone: 'warn' },
+  'resident-only': { text: '住民税の申告のみ', tone: 'good' },
+  'no-income': { text: 'もうけなし', tone: 'sub' },
+} as const;
+
+/** 確定申告までの進み具合と、申告が必要かの目安 */
+function FilingCard({ settings, go }: { settings: AppSettings; go: Props['go'] }) {
+  const now = today();
+  const year = nextFilingYear(now);
+  const books = useBooks(year, settings);
+  const closed = useLiveQuery(() => db.closedMonths.toArray(), [], []);
+  const p = filingProgress({ year, today: now, entries: books.entries, closedMonths: closed.map((c) => c.month) });
+  const withheld = withholdingByPayer(books.entries, year).total;
+  const need = filingNeed({ income: books.pl.income, withheld, blue: books.kind.kind === 'blue' });
+  const badge = NEED_BADGE[need.kind];
+  const goStep = { record: () => go('input'), check: () => go('list', { filter: 'unconfirmed' }), close: () => go('list'), file: () => go('report') };
+
+  return (
+    <section className="card fc" aria-label={`${year}年分の確定申告`}>
+      <div className="fc-head">
+        <b>{year}年分の申告</b>
+        {p.daysLeft !== null && (
+          <span className={`fc-days ${p.inPeriod ? 'warn' : ''}`}>
+            {p.inPeriod ? '締め切りまで' : '受付開始まで'}
+            <b>{p.daysLeft}</b>日
+          </span>
+        )}
+      </div>
+      <div className="small">受付 {jpDate(p.filingStart)}〜{jpDate(p.filingEnd)}</div>
+
+      <ol className="fc-steps">
+        {p.steps.map((st, i) => (
+          <li key={st.key} className={st.state}>
+            <button type="button" onClick={goStep[st.key]} aria-label={`${st.label}：${st.detail}`}>
+              <span className="fc-dot" aria-hidden>{st.state === 'done' ? '✓' : i + 1}</span>
+              <span className="fc-label">{st.label}</span>
+              <span className="fc-detail">{st.detail}</span>
+            </button>
+          </li>
+        ))}
+      </ol>
+
+      <div className={`fc-need ${need.kind}`}>
+        <div className="fc-need-top">
+          <span className={`badge ${badge.tone}`}>{badge.text}</span>
+          <span className="small">{year}年のもうけ {yen(books.pl.income)}</span>
+        </div>
+        <b>{need.title}</b>
+        {need.notes.length > 0 && (
+          <Help label="？ くわしく">
+            <ul style={{ margin: 0, paddingLeft: 18 }}>
+              {need.notes.map((n) => <li key={n}>{n}</li>)}
+            </ul>
+            <div style={{ marginTop: 8 }}>本業の会社で年末調整を受けている会社員の場合の目安です。最終的な判断は国税庁の案内や税務署で確認してください。</div>
+          </Help>
+        )}
+      </div>
+    </section>
   );
 }
 
@@ -87,6 +153,7 @@ export function Home({ settings, go }: Props) {
   return (
     <div>
       <h1>ホーム</h1>
+      <FilingCard settings={settings} go={go} />
       {top ? (
         <div className={`card ${top.tone ?? 'action'}`}>
           <b>{top.text}</b>
