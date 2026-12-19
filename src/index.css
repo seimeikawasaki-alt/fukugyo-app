@@ -213,6 +213,14 @@ button.bd-item .bd-label::after { content: ' ›'; color: var(--sub); font-weigh
 .ls-day span { font-size: 13px; font-weight: 400; color: var(--sub); }
 .ls-filter { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
 
+/* 設定：読み取りの当たり具合 */
+.ocr-rate { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
+.ocr-rate th, .ocr-rate td { padding: 8px 4px; border-bottom: 1px solid var(--line); text-align: right; }
+.ocr-rate thead th { font-size: 13px; color: var(--sub); font-weight: 600; }
+.ocr-rate th:first-child { text-align: left; }
+.ocr-rate tbody th span { display: block; font-size: 13px; color: var(--sub); font-weight: 400; }
+.ocr-rate td { font-size: 18px; font-weight: 700; }
+
 /* 帳簿（画面用）：項目名・意味・金額を1行ずつ */
 .print-only { display: none; }
 .bk-head { display: flex; flex-direction: column; gap: 2px; margin-bottom: 8px; }

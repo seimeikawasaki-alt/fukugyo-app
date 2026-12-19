@@ -3,6 +3,7 @@ import { saveSettings, requestPersist, type AppSettings } from '../db/db';
 import { judgeReturnKind, type FilingMethod } from '../domain/blueReturn';
 import { adjustmentPeriodFor } from '../domain/invoiceAdjust';
 import { Field, Seg, Help, today, type ToastState } from './common';
+import { OcrStatsPanel } from './OcrStatsPanel';
 
 export function FilingMethodHelp() {
   return (
@@ -77,6 +78,8 @@ export function SettingsPanel({ settings, onToast }: { settings: AppSettings; on
         )}
         <button className="btn primary" onClick={save}>設定を保存</button>
       </div>
+
+      <OcrStatsPanel />
 
       <h3>このアプリについて</h3>
       <div className="card small stack">

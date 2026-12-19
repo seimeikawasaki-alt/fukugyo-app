@@ -5,29 +5,33 @@ import { BulkInput } from './BulkInput';
 import { RecurringScreen } from './RecurringScreen';
 import type { ToastState } from './common';
 
-type Mode = null | 'expense' | 'receipt' | 'invoice' | 'payment' | 'bulk' | 'recurring';
+type Mode = null | 'expense' | 'receipt' | 'paste' | 'invoice' | 'payment' | 'bulk' | 'recurring';
 
 export function InputScreen({ settings, onToast }: { settings: AppSettings; onToast: (t: ToastState) => void }) {
   const [mode, setMode] = useState<Mode>(null);
   const [photo, setPhoto] = useState<File | null>(null);
+  const [text, setText] = useState('');
   // iPhone の Safari は、ボタンを押したその場で開かないとカメラを起動しない。
   // そのため入力画面に移る前に、このボタンからカメラを開き、撮った写真を入力画面に渡す
   const cameraRef = useRef<HTMLInputElement>(null);
   const done = (t?: ToastState) => {
     setMode(null);
     setPhoto(null);
+    setText('');
     if (t) onToast(t);
   };
 
   if (mode) {
-    const titles = { expense: '支払った', receipt: 'レシートから入力', invoice: '請求した', payment: '入金された', bulk: 'まとめて入力', recurring: '毎月の固定費' };
+    const titles = { expense: '支払った', receipt: 'レシートから入力', paste: '文字から入力', invoice: '請求した', payment: '入金された', bulk: 'まとめて入力', recurring: '毎月の固定費' };
     return (
       <div>
         <div className="row no-print" style={{ alignItems: 'center', marginBottom: 8 }}>
           <button className="btn small-btn" style={{ flex: 'none' }} onClick={() => done()}>‹ 戻る</button>
           <h1 style={{ margin: 0 }}>{titles[mode]}</h1>
         </div>
-        {(mode === 'expense' || mode === 'receipt') && <ExpenseForm settings={settings} onDone={done} initialPhoto={mode === 'receipt' ? photo ?? undefined : undefined} />}
+        {(mode === 'expense' || mode === 'receipt' || mode === 'paste') && (
+          <ExpenseForm settings={settings} onDone={done} initialPhoto={mode === 'receipt' ? photo ?? undefined : undefined} initialText={mode === 'paste' ? text : undefined} />
+        )}
         {mode === 'invoice' && <InvoiceForm settings={settings} onDone={done} />}
         {mode === 'payment' && <PaymentForm settings={settings} onDone={done} />}
         {mode === 'bulk' && <BulkInput settings={settings} onToast={onToast} />}
@@ -58,6 +62,23 @@ export function InputScreen({ settings, onToast }: { settings: AppSettings; onTo
         <button className="btn" onClick={() => cameraRef.current?.click()}>
           <span className="icon">📷</span>
           <span>レシートを撮る<span className="desc">金額と日付を自動で読み取ります</span></span>
+        </button>
+        <button
+          className="btn"
+          onClick={async () => {
+            // iPhone はボタンを押したその場でないとクリップボードを読めない
+            let t = '';
+            try {
+              t = (await navigator.clipboard?.readText?.()) ?? '';
+            } catch {
+              // 読めなければ貼り付け欄を出す
+            }
+            setText(t.trim());
+            setMode('paste');
+          }}
+        >
+          <span className="icon">📋</span>
+          <span>コピーした文字から<span className="desc">iPhoneの「テキスト認識」で読んだレシートの文字を使う（より正確）</span></span>
         </button>
         <button className="btn" onClick={() => setMode('expense')}>
           <span className="icon">💴</span>

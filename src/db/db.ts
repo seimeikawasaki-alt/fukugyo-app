@@ -3,6 +3,7 @@ import type { Entry } from '../domain/types';
 import type { FilingMethod } from '../domain/blueReturn';
 import { vendorKey } from '../domain/suggest';
 import { buildRecurringEntry, dueMonths, type RecurringExpense } from '../domain/recurring';
+import type { OcrLog } from '../domain/ocrStats';
 
 export interface AppSettings {
   key: 'app';
@@ -61,6 +62,7 @@ class AppDB extends Dexie {
   closedMonths!: Table<ClosedMonth, string>;
   auditLog!: Table<AuditLog, number>;
   recurring!: Table<RecurringExpense, string>;
+  ocrLog!: Table<OcrLog, number>;
 
   constructor() {
     super('fukugyo');
@@ -74,6 +76,8 @@ class AppDB extends Dexie {
     });
     // 毎月の固定費
     this.version(2).stores({ recurring: 'id' });
+    // レシート読み取りの当たり具合（端末の中だけで数える。バックアップには含めない）
+    this.version(3).stores({ ocrLog: '++id, at, source' });
   }
 }
 

@@ -8,6 +8,8 @@ import { businessAmount } from '../domain/journal';
 import type { Entry, ExpenseEntry, InvoiceEntry, PaymentEntry, PayMethod } from '../domain/types';
 import { AmountInput, Field, Seg, Help, today, yen, type ToastState } from './common';
 import { readReceipt } from '../lib/ocr';
+import { parseReceipt, type ParsedReceipt } from '../domain/receiptParse';
+import { ocrOutcome, type OcrGuess, type OcrSource } from '../domain/ocrStats';
 
 interface FormProps<T extends Entry> {
   initial?: T;
@@ -15,6 +17,8 @@ interface FormProps<T extends Entry> {
   onDone: (toast?: ToastState) => void;
   /** 入力画面に来る前に撮ったレシートの写真（あれば開いた直後に読み取る） */
   initialPhoto?: File;
+  /** 入力画面に来る前にコピーした文字（iPhone の文字認識など）。'' なら貼り付け欄を開く */
+  initialText?: string;
 }
 
 const QUICK_ACCOUNTS = ['ryohi', 'tsushin', 'kaigi', 'settai', 'shomohin', 'shosho'];
@@ -35,8 +39,30 @@ function deleteButton(initial: Entry | undefined, onDone: (t?: ToastState) => vo
   );
 }
 
+/** iPhone の文字認識でレシートの文字をコピーする方法 */
+export function PasteHowTo() {
+  return (
+    <Help label="？ 文字のコピーのしかた">
+      <b>写真から（いちばん手軽）</b>
+      <ol style={{ margin: '4px 0 8px', paddingLeft: 20 }}>
+        <li>iPhone のカメラでレシートを撮る</li>
+        <li>写真アプリで開き、右下の「テキスト認識」ボタン（四角に線のマーク）を押す</li>
+        <li>「すべてをコピー」を押す</li>
+        <li>このアプリに戻って「記録する」→「コピーした文字から」（入力画面では「📋 貼り付け」）を押す</li>
+      </ol>
+      <b>ショートカットで1回にまとめる</b>
+      <ol style={{ margin: '4px 0 8px', paddingLeft: 20 }}>
+        <li>「ショートカット」アプリで新しいショートカットを作る</li>
+        <li>「写真を撮る」「画像からテキストを抽出」「クリップボードにコピー」の順に追加する</li>
+        <li>名前を「レシートを読む」などにして、ホーム画面に追加する</li>
+      </ol>
+      文字の読み取りは iPhone の中で行われ、外部には送られません。
+    </Help>
+  );
+}
+
 /** 支払った（経費） */
-export function ExpenseForm({ initial, settings, onDone, initialPhoto }: FormProps<ExpenseEntry>) {
+export function ExpenseForm({ initial, settings, onDone, initialPhoto, initialText }: FormProps<ExpenseEntry>) {
   const [amount, setAmount] = useState<number | ''>(initial?.amount ?? '');
   const [payMethod, setPayMethod] = useState<PayMethod>(initial?.payMethod ?? 'cash');
   const [vendor, setVendor] = useState(initial?.vendor ?? '');
@@ -53,6 +79,10 @@ export function ExpenseForm({ initial, settings, onDone, initialPhoto }: FormPro
   const [ocrError, setOcrError] = useState('');
   const [vendorChoices, setVendorChoices] = useState<string[]>([]);
   const [ocrText, setOcrText] = useState('');
+  const [pasteOpen, setPasteOpen] = useState(initialText === '');
+  const [pasted, setPasted] = useState('');
+  // 読み取った値（保存時に、そのまま使えたかを数える）
+  const guess = useRef<(OcrGuess & { source: OcrSource }) | null>(null);
   const fileRef = useRef<HTMLInputElement>(null);
   const learned = useLiveQuery(learnedRules, [], {});
 
@@ -80,6 +110,40 @@ export function ExpenseForm({ initial, settings, onDone, initialPhoto }: FormPro
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [initialPhoto]);
 
+  const startedText = useRef(false);
+  useEffect(() => {
+    if (initialText && !startedText.current) {
+      startedText.current = true;
+      applyParsed(parseReceipt(initialText, Number(today().slice(0, 4))), 'text');
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [initialText]);
+
+  function applyParsed(r: ParsedReceipt, source: OcrSource) {
+    if (r.amount) setAmount(r.amount);
+    if (r.date) setDate(r.date);
+    if (r.vendor) setVendor(r.vendor);
+    setVendorChoices(r.vendorCandidates);
+    setOcrText(r.text);
+    setOcrUsed(true);
+    setOcrError(!r.amount && !r.date ? 'うまく読み取れませんでした。金額と日付を入力してください' : '');
+    guess.current = { source, amount: r.amount, date: r.date, vendor: r.vendor };
+  }
+
+  /** コピーした文字から読み取る（ボタンを押したその場でクリップボードを読む） */
+  async function onPasteButton() {
+    let text = '';
+    try {
+      text = (await navigator.clipboard?.readText?.()) ?? '';
+    } catch {
+      // 読めなかったら貼り付け欄を出す
+    }
+    if (text.trim()) {
+      setPasteOpen(false);
+      applyParsed(parseReceipt(text, Number(today().slice(0, 4))), 'text');
+    } else setPasteOpen(true);
+  }
+
   async function onPhoto(file: File) {
     setOcrError('');
     setOcrProgress(0);
@@ -93,12 +157,7 @@ export function ExpenseForm({ initial, settings, onDone, initialPhoto }: FormPro
     }
     try {
       const r = await readReceipt(file, setOcrProgress);
-      if (r.amount) setAmount(r.amount);
-      if (r.date) setDate(r.date);
-      if (r.vendor) setVendor(r.vendor);
-      setVendorChoices(r.vendorCandidates);
-      setOcrText(r.text);
-      setOcrUsed(true);
+      applyParsed(r, 'camera');
       if (!r.amount && !r.date) setOcrError('うまく読み取れませんでした。金額と日付を入力してください（写真は保存されています）');
     } catch (e) {
       console.error('レシート読み取りに失敗', e);
@@ -132,6 +191,10 @@ export function ExpenseForm({ initial, settings, onDone, initialPhoto }: FormPro
     };
     await saveEntry(entry);
     if (entry.vendor && accountTouched) await learnRule(entry.vendor, entry.account);
+    if (guess.current && !initial) {
+      const { source, ...g } = guess.current;
+      await db.ocrLog.add({ at: now, source, ...ocrOutcome(g, entry) }).catch((e) => console.error('読み取りの記録に失敗', e));
+    }
     onDone({ text: entry.status === 'confirmed' ? '保存しました' : '保存しました（あとで「明細」で確認してください）' });
   }
 
@@ -140,9 +203,43 @@ export function ExpenseForm({ initial, settings, onDone, initialPhoto }: FormPro
   return (
     <div>
       <input ref={fileRef} type="file" accept="image/*" capture="environment" hidden onChange={(e) => e.target.files?.[0] && onPhoto(e.target.files[0])} />
-      <button type="button" className="btn" onClick={() => fileRef.current?.click()} style={{ marginBottom: 16 }}>
-        📷 {receiptId ? 'レシートを撮り直す' : 'レシートを撮って自動入力'}
-      </button>
+      {!initial && (
+        <div className="row" style={{ marginBottom: 16 }}>
+          <button type="button" className="btn" onClick={() => fileRef.current?.click()}>
+            📷 {receiptId ? '撮り直す' : '撮って読む'}
+          </button>
+          <button type="button" className="btn" onClick={onPasteButton}>
+            📋 貼り付け
+          </button>
+        </div>
+      )}
+      {initial && (
+        <button type="button" className="btn" onClick={() => fileRef.current?.click()} style={{ marginBottom: 16 }}>
+          📷 {receiptId ? 'レシートを撮り直す' : 'レシートを撮って自動入力'}
+        </button>
+      )}
+      {pasteOpen && (
+        <div className="card">
+          <Field label="レシートの文字を貼り付け">
+            <textarea value={pasted} onChange={(e) => setPasted(e.target.value)} placeholder="ここを長押しして「ペースト」" aria-label="レシートの文字" />
+          </Field>
+          <PasteHowTo />
+          <div className="row" style={{ marginTop: 12 }}>
+            <button type="button" className="btn" onClick={() => setPasteOpen(false)}>閉じる</button>
+            <button
+              type="button"
+              className="btn primary"
+              disabled={!pasted.trim()}
+              onClick={() => {
+                applyParsed(parseReceipt(pasted, Number(today().slice(0, 4))), 'text');
+                setPasteOpen(false);
+              }}
+            >
+              読み取る
+            </button>
+          </div>
+        </div>
+      )}
       {ocrProgress !== null && (
         <div className="card">
           <div className="small">読み取り中…（この端末の中で処理しています）</div>
